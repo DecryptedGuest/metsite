@@ -52,7 +52,6 @@ function buildCaseEmbed(data) {
     userDiscordId, targetDiscordId, targetName, suspectName, suspectAvatar,
     timestamp, appealed, signedBy, forumUrl,
   } = data || {};
-  const hrId = data.hrDiscordId || officerDiscordId;
   const userId = userDiscordId || targetDiscordId || data.suspectDiscordId;
   const cap = value => {
     const text = String(value == null ? '' : value);
@@ -70,7 +69,6 @@ function buildCaseEmbed(data) {
     title: `<:IA:1552764629204205619> Administrative Action · ${caseRef || 'Record'}`,
     author: signatureFor(signedBy),
     fields: [
-      { name: 'HR', value: cap(hrId ? `<@${hrId}>` : officerName), inline: true },
       { name: 'USER', value: cap(userValue), inline: true },
       { name: 'ACTION', value: cap(buildActionList({ actions, action })), inline: false },
       { name: 'REASON', value: cap(reason), inline: false },
