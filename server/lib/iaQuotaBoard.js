@@ -148,6 +148,67 @@ async function findBoardMessage(client) {
   }
   return message;
 }
+async function verifyIaMembership(client, members) {
+  const guildId = process.env.IA_GUILD_ID || '1574841102169669692';
+  const groupId = process.env.IA_GROUP_ID || '407296071';
+  const guild = client.guilds.cache.get(String(guildId))
+    || await client.guilds.fetch(String(guildId));
+  const verified = [];
+  const roblox = require('./roblox');
+
+  for (const member of members || []) {
+    const discordId = String(member.discordId || '').replace(/\\D/g, '');
+    if (!discordId) continue;
+
+    // A failed Discord lookup is not proof that the person left. Keep the
+    // existing entry and retry on the next refresh rather than deleting QP.
+    let discordMember;
+    try {
+      discordMember = await guild.members.fetch(discordId);
+    } catch (err) {
+      if (err && (err.code === 10007 || err.code === 10013 || err.status === 404)) continue;
+      console.warn('[IA Quota Board] Discord membership check failed:', err.message);
+      verified.push(member);
+      continue;
+    }
+    if (!discordMember) continue;
+
+    let robloxId = null;
+    try {
+      robloxId = await roblox.getRobloxIdFromDiscord(discordId);
+      if (!robloxId && member.username && !/^Discord-\\d+$/i.test(member.username)) {
+        const profile = await roblox.getRobloxIdFromUsername(member.username);
+        robloxId = profile && profile.id;
+      }
+    } catch (err) {
+      console.warn('[IA Quota Board] Roblox identity check failed:', err.message);
+      verified.push(member);
+      continue;
+    }
+    if (!robloxId) continue;
+
+    const diag = {};
+    let iaRole = null;
+    try {
+      iaRole = await roblox.getUserGroupRole(robloxId, groupId, diag);
+    } catch (err) {
+      diag.failed = true;
+      console.warn('[IA Quota Board] IA group check failed:', err.message);
+    }
+    // Do not remove someone when Roblox is unavailable/rate-limiting. Only a
+    // successful lookup that confirms no IA group role removes the entry.
+    if (diag.failed) {
+      verified.push(member);
+      continue;
+    }
+    if (!iaRole || Number(iaRole.rank) <= 0) continue;
+
+    const current = { ...member, rank: rankLabel(iaRole.name || member.rank) };
+    if (rankOrder(current.rank) <= rankOrder('Probationary Investigator')) verified.push(current);
+  }
+  return verified;
+}
+
 async function readState(client) {
   const message = await findBoardMessage(client);
   let meta = decodeMeta(message.content) || { v: 1, week: weekKey(), refs: [] };
@@ -156,12 +217,16 @@ async function readState(client) {
   if (meta.week !== currentWeek) {
     members = members.map(m => ({ ...m, total: 0 }));
     meta = { v: 1, week: currentWeek, refs: [] };
-    await message.edit({ content: encodeMeta(meta), embeds: [buildEmbed(members)], components: [] });
-  } else if (!decodeMeta(message.content)) {
-    // Adopt the existing leaderboard as-is on first conversion. The visible
-    // balances are retained; only the invisible idempotency marker is added.
-    await message.edit({ content: encodeMeta(meta), components: [] });
   }
+  // Reconcile persisted rows against BOTH live IA Discord-server membership
+  // and the IA Roblox group. Keep balances for verified members unchanged.
+  members = await verifyIaMembership(client, members);
+  await message.edit({
+    content: encodeMeta(meta),
+    embeds: [buildEmbed(members)],
+    components: [],
+    allowedMentions: { parse: [] },
+  });
   return { message, members, meta };
 }
 async function getAllMembersPoints(division = 'IA') {
