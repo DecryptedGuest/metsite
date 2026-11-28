@@ -164,7 +164,7 @@ async function verifyIaMembership(client, members) {
     // existing entry and retry on the next refresh rather than deleting QP.
     let discordMember;
     try {
-      discordMember = await guild.members.fetch(discordId);
+      discordMember = await guild.members.fetch({ user: discordId, force: true });
     } catch (err) {
       if (err && (err.code === 10007 || err.code === 10013 || err.status === 404)) continue;
       console.warn('[IA Quota Board] Discord membership check failed:', err.message);
