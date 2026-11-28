@@ -390,6 +390,76 @@ async function buildAndPost(client, channelId, build, what, options = {}) {
   return postCard(client, channelId, embed, components, { ping: options.ping === true });
 }
 
+// Resolve investigator identity from the Discord account and its MET nickname.
+// Only accept a Roblox username suffix when the nickname has a clear role prefix
+// and Roblox confirms that exact username. Never infer from an unprefixed nickname.
+async function resolveInvestigatorIdentity(client, kase, knownDiscordId, knownRobloxUsername) {
+  const result = { discordId: knownDiscordId || null, robloxUsername: knownRobloxUsername || null, robloxId: null };
+  const prisma = require('./db');
+  const roblox = require('./roblox');
+  let account = null;
+  if (kase.userId) {
+    account = await prisma.user.findUnique({ where: { id: kase.userId }, select: { discordId: true, robloxUsername: true, robloxId: true } }).catch(() => null);
+    result.discordId = result.discordId || account?.discordId || null;
+    result.robloxUsername = result.robloxUsername || account?.robloxUsername || null;
+    result.robloxId = account?.robloxId || null;
+  }
+
+  let metMember = null;
+  if (result.discordId) {
+    try {
+      const guild = client.guilds.cache.get('1191048287315304470') || await client.guilds.fetch('1191048287315304470');
+      metMember = await guild.members.fetch({ user: String(result.discordId), force: true });
+    } catch (_) {}
+  }
+
+  if (!result.robloxUsername && metMember) {
+    const nickname = String(metMember.nickname || metMember.displayName || '').trim();
+    const match = nickname.match(/^(?:[A-Z0-9][A-Z0-9 _-]*\\|\\s*)+([A-Za-z0-9_]{3,20})$/i);
+    if (match) {
+      try {
+        const profile = await roblox.getRobloxIdFromUsername(match[1]);
+        if (profile?.id) {
+          result.robloxUsername = profile.name || match[1];
+          result.robloxId = String(profile.id);
+        }
+      } catch (_) {}
+    }
+  }
+
+  // A stored Roblox username is authoritative enough to link the profile, but
+  // still resolve its numeric id when absent so the case card can link directly.
+  if (result.robloxUsername && !result.robloxId) {
+    try {
+      const profile = await roblox.getRobloxIdFromUsername(result.robloxUsername);
+      if (profile?.id) result.robloxId = String(profile.id);
+    } catch (_) {}
+  }
+
+  // If the case row has no linked account, look for an exact MET nickname /
+  // username match. Search results are never accepted on a fuzzy match.
+  if (!result.discordId && result.robloxUsername) {
+    try {
+      const guild = client.guilds.cache.get('1191048287315304470') || await client.guilds.fetch('1191048287315304470');
+      const matches = await guild.members.search({ query: result.robloxUsername, limit: 10 });
+      const wanted = result.robloxUsername.toLowerCase();
+      const exact = matches.find(member => [member.nickname, member.displayName, member.user?.username, member.user?.globalName]
+        .some(value => String(value || '').trim().toLowerCase() === wanted));
+      if (exact) result.discordId = exact.id;
+    } catch (_) {}
+  }
+
+  if (kase.id && (result.discordId !== (knownDiscordId || null)
+    || result.robloxUsername !== (knownRobloxUsername || null)
+    || (result.robloxId && !kase.investigatorRobloxId))) {
+    await prisma.case.update({ where: { id: kase.id }, data: {
+      ...(result.robloxUsername ? { investigatorRobloxUsername: result.robloxUsername } : {}),
+      ...(result.robloxId ? { investigatorRobloxId: result.robloxId } : {}),
+    } }).catch(() => {});
+  }
+  return result;
+}
+
 const postCaseCard = async (client, kase, extra) => {
   if (!client) return null;
   let forumThreadId = null;
@@ -399,12 +469,14 @@ const postCaseCard = async (client, kase, extra) => {
     const forum = await client.channels.fetch(String(casesForumChannelId()));
     // Resolve the filing investigator's Discord id so the log contains a
     // real mention rather than a plain username.
-    const investigatorUser = kase.userId
-      ? await Promise.resolve(require('./db').user.findUnique({ where: { id: kase.userId }, select: { discordId: true } })).catch(() => null)
-      : null;
-    investigatorDiscordId = investigatorUser?.discordId || investigatorDiscordId;
+    const identity = await resolveInvestigatorIdentity(client, kase, investigatorDiscordId, kase.investigatorRobloxUsername);
+    investigatorDiscordId = identity.discordId || investigatorDiscordId;
+    const resolvedCase = { ...kase,
+      investigatorRobloxUsername: identity.robloxUsername || kase.investigatorRobloxUsername,
+      investigatorRobloxId: identity.robloxId || kase.investigatorRobloxId,
+    };
     const forumExtra = { ...extra, investigatorDiscordId };
-    const embed = caseCard(kase, forumExtra);
+    const embed = caseCard(resolvedCase, forumExtra);
     const ref = String(kase.caseRef || 'New').replace(/^#?/, '#');
     const title = `Case ${ref} - ${trim(kase.robloxUsername || 'Unknown officer', 70)}`;
     const caseUrl = safeUrl(kase.caseLink || kase.docUrl);
@@ -429,7 +501,7 @@ const postCaseCard = async (client, kase, extra) => {
   const reviewMessageId = await buildAndPost(
     client,
     reviewChannelId,
-    () => ({ embed: caseReviewCard(kase, { ...extra, investigatorDiscordId }), components: reviewButtons('case', kase.id) }),
+    () => ({ embed: caseReviewCard({ ...kase, investigatorRobloxUsername: kase.investigatorRobloxUsername || null }, { ...extra, investigatorDiscordId }), components: reviewButtons('case', kase.id) }),
     'case review',
     { ping: true, users: [investigatorDiscordId, kase.officerDiscordId].filter(Boolean) },
   );
