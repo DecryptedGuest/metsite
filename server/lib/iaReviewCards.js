@@ -420,7 +420,7 @@ async function resolveInvestigatorIdentity(client, kase, knownDiscordId, knownRo
       try {
         const profile = await roblox.getRobloxIdFromUsername(match[1]);
         if (profile?.id) {
-          result.robloxUsername = profile.name || match[1];
+          result.robloxUsername = profile.username || match[1];
           result.robloxId = String(profile.id);
         }
       } catch (_) {}
@@ -462,6 +462,7 @@ async function resolveInvestigatorIdentity(client, kase, knownDiscordId, knownRo
 
 const postCaseCard = async (client, kase, extra) => {
   if (!client) return null;
+  let caseForCards = kase;
   let forumThreadId = null;
   let investigatorDiscordId = extra?.investigatorDiscordId || null;
   try {
@@ -475,6 +476,7 @@ const postCaseCard = async (client, kase, extra) => {
       investigatorRobloxUsername: identity.robloxUsername || kase.investigatorRobloxUsername,
       investigatorRobloxId: identity.robloxId || kase.investigatorRobloxId,
     };
+    caseForCards = resolvedCase;
     const forumExtra = { ...extra, investigatorDiscordId };
     const embed = caseCard(resolvedCase, forumExtra);
     const ref = String(kase.caseRef || 'New').replace(/^#?/, '#');
@@ -501,7 +503,7 @@ const postCaseCard = async (client, kase, extra) => {
   const reviewMessageId = await buildAndPost(
     client,
     reviewChannelId,
-    () => ({ embed: caseReviewCard({ ...kase, investigatorRobloxUsername: kase.investigatorRobloxUsername || null }, { ...extra, investigatorDiscordId }), components: reviewButtons('case', kase.id) }),
+    () => ({ embed: caseReviewCard(caseForCards, { ...extra, investigatorDiscordId }), components: reviewButtons('case', kase.id) }),
     'case review',
     { ping: true, users: [investigatorDiscordId, kase.officerDiscordId].filter(Boolean) },
   );
