@@ -88,7 +88,11 @@ function parseMembers(message) {
   return out;
 }
 function buildEmbed(members) {
-  const sorted = [...members].sort((a, b) =>
+  // Only Probationary Investigator and higher ranks belong on the public board.
+  const eligible = (members || []).filter(member =>
+    rankOrder(member.rank) <= rankOrder('Probationary Investigator')
+  );
+  const sorted = [...eligible].sort((a, b) =>
     rankOrder(a.rank) - rankOrder(b.rank)
     || rankLabel(b.rank).localeCompare(rankLabel(a.rank))
     || (Number(b.total) || 0) - (Number(a.total) || 0)
