@@ -406,7 +406,7 @@ function startLoading(interaction, label) {
   let text = String(label || 'Working');
   let progress = null;
   let live = true;
-  const frames = loadingFrames(text);
+  let frames = loadingFrames(text);
 
   const draw = () => {
     if (!live) return;
@@ -434,6 +434,7 @@ function startLoading(interaction, label) {
   return {
     update(next, nextProgress) {
       text = String(next || text);
+      frames = loadingFrames(text);
       if (arguments.length > 1) {
         progress = nextProgress == null || !Number.isFinite(Number(nextProgress))
           ? null : Math.max(0, Math.min(100, Number(nextProgress)));
