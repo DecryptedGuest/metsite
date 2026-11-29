@@ -211,14 +211,17 @@ function caseReviewCard(kase, extra = {}) {
     .setColor(colour)
     .setTitle(`Case #${caseNo}`)
     .setDescription(caseUrl ? `[Open case file](${caseUrl})` : 'Case file link unavailable')
-    .setFooter({ text: `${state}${status !== 'PENDING' && decided ? ` by ${decided}` : ''} · Internal Affairs`, iconURL: extra.decidedBy?.avatarURL || undefined })
+    // Keep the footer focused on the decision. Discord appends the embed timestamp
+    // immediately after footer text, so an extra "· Internal Affairs" here made
+    // the decision and date run together visually.
+    .setFooter({ text: `${state}${status !== 'PENDING' && decided ? ` by ${decided}` : ''}`, iconURL: extra.decidedBy?.avatarURL || undefined })
     .setTimestamp(safeDate(kase.createdAt));
   if (caseUrl) embed.setURL(caseUrl);
   if (extra.subjectAvatar) embed.setThumbnail(extra.subjectAvatar);
   addFields(embed,
     field('Officer', officer),
     field('Investigator',
-      `${robloxMark} Roblox: **${investigatorRoblox}**\n${discordMark} Discord: ${investigatorDiscord}`),
+      `${robloxMark} Roblox: ${investigatorRoblox}\n${discordMark} Discord: ${investigatorDiscord}`),
     field('Punishment', punishmentLines(kase.actions, kase.action) || 'None recorded'),
     field('Reason', kase.reason),
   );
