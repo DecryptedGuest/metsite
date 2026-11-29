@@ -687,12 +687,19 @@ async function handleXpCommand(interaction) {
   }
 
   // ── Just looking ──
-  await draw(working(`Reading ${targets.length === 1 ? 'the record' : `${targets.length} records`}…`, 'Starting the account and XP checks', 'ia_discord'));
+  await draw(working(`Reading ${targets.length === 1 ? 'the record' : `${targets.length} records`}…`, 'Starting the account and XP checks', 'ia_discord', 0));
   const officers = [];
   for (const t of targets) {
     const label = t.discordId === interaction.user.id ? 'your record' : 'the officer record';
-    officers.push(await loadOfficer(t.discordId, guild, (stage, icon) =>
-      draw(working(stage, `Checking ${label} · <@${t.discordId}>`, icon))));
+    const officer = await loadOfficer(t.discordId, guild, (stage, icon) =>
+      draw(working(stage, `Checking ${label} · <@${t.discordId}>`, icon)));
+    officers.push(officer);
+    await draw(working(
+      `Loaded ${officers.length} of ${targets.length} XP records`,
+      `Completed account and XP checks for <@${t.discordId}>`,
+      'met_database',
+      Math.round((officers.length / targets.length) * 100),
+    ));
   }
 
   // Reconcile the live Roblox rank with the XP-earned rank whenever /xp
