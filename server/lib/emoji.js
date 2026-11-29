@@ -355,10 +355,31 @@ function startEmojiSync(client) {
 // Each frame changes the system glyph while a blue scan sweeps across the
 // custom MET progress pips. Determinate callers get a real percentage; callers
 // that cannot measure work get an honest animated SCANNING indicator.
-const LOAD_FRAMES = [
-  'met_search', 'met_database', 'met_link',
-  'met_ia', 'met_shield', 'met_tick',
-];
+// Contextual icon sequences. These are deliberately tied to the operation,
+// not shuffled from a bag of unrelated symbols.
+const LOAD_FRAMES = ['met_bot', 'met_database'];
+function loadingFrames(label) {
+  const value = String(label || '').toLowerCase();
+  if (/xp|experience|rank|promotion/.test(value)) {
+    return ['met_xp', 'ia_discord', 'ia_roblox', 'met_database', 'met_promote'];
+  }
+  if (/quota|qp|leaderboard/.test(value)) {
+    return ['met_ia_quota', 'ia_discord', 'ia_roblox', 'met_database', 'met_chart'];
+  }
+  if (/case|investigation|disciplin/.test(value)) {
+    return ['met_ia_case', 'ia_discord', 'ia_roblox', 'met_database', 'met_shield'];
+  }
+  if (/ticket/.test(value)) {
+    return ['met_ticket', 'ia_discord', 'met_database'];
+  }
+  if (/roblox|group|rank/.test(value)) {
+    return ['ia_roblox', 'met_link', 'met_database'];
+  }
+  if (/discord|member|user/.test(value)) {
+    return ['ia_discord', 'met_users', 'met_database'];
+  }
+  return LOAD_FRAMES;
+}
 
 /** A Discord-safe custom-emoji meter. Null means genuinely indeterminate. */
 function renderProgressBar(percent, width = 12, frame = 0) {
@@ -385,21 +406,22 @@ function startLoading(interaction, label) {
   let text = String(label || 'Working');
   let progress = null;
   let live = true;
+  const frames = loadingFrames(text);
 
   const draw = () => {
     if (!live) return;
-    const glyph = e(LOAD_FRAMES[i % LOAD_FRAMES.length]) || e('met_bot');
+    const glyph = e(frames[i % frames.length]) || e('met_bot');
     const meter = renderProgressBar(progress, 12, i);
-    const phase = progress == null ? 'LIVE SYSTEM SCAN' : 'TASK PROGRESS';
+    const state = progress == null ? 'IN PROGRESS' : 'TASK PROGRESS';
     i++;
     Promise.resolve()
       .then(() => {
         if (!live) return null;
         return interaction.editReply({
-        content: `${glyph} **${text}**\n${meter}\n${e('met_bot')} ${phase}`,
-        embeds: [],
-        components: [],
-      });
+          content: `${glyph} **${text}**\n${meter}\n${e('met_bot')} ${state}`,
+          embeds: [],
+          components: [],
+        });
       })
       .catch(() => { /* the interaction may already have been answered */ });
   };
@@ -416,6 +438,8 @@ function startLoading(interaction, label) {
         progress = nextProgress == null || !Number.isFinite(Number(nextProgress))
           ? null : Math.max(0, Math.min(100, Number(nextProgress)));
       }
+      // Re-select the icon family when a workflow changes its stage label.
+      // The animation remains within the same semantic family for that stage.
       draw();
     },
     stop() { live = false; clearInterval(timer); clearTimeout(cutoff); },
