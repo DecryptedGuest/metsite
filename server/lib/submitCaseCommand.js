@@ -261,7 +261,19 @@ async function handleSubmitCase(interaction) {
         select: { discordId: true, discordUsername: true, discordAvatar: true, role: true, iaRankName: true, iaRank: true },
       }).catch(() => null),
     ]);
-    if (!info) { loading.stop(); return interaction.editReply(`${e('met_warn')} Roblox profile lookup failed. Please try again.`); }
+    // Username resolution already returned a Roblox-verified numeric ID and
+    // canonical username. If the secondary profile endpoint is temporarily
+    // rate-limited or unavailable, continue with that verified identity rather
+    // than blocking the entire case builder.
+    const profileInfo = info || {
+      id: String(target.id),
+      username: target.username || username,
+      displayName: target.displayName || target.username || username,
+      createdAt: null,
+      description: null,
+      banned: false,
+      partial: true,
+    };
 
     const mainGroupId = String(roblox.mainGroupId());
     const met = groups.find(g => String(g.group.id) === mainGroupId) || null;
@@ -280,9 +292,10 @@ async function handleSubmitCase(interaction) {
       }
     }
     const profile = {
-      robloxId: String(target.id), username: info.username || target.username || username,
-      displayName: info.displayName || info.username || username, createdAt: info.createdAt,
-      banned: !!info.banned, avatar: await roblox.getRobloxAvatarHeadshot(target.id).catch(() => null),
+      robloxId: String(target.id), username: profileInfo.username || target.username || username,
+      displayName: profileInfo.displayName || profileInfo.username || username, createdAt: profileInfo.createdAt,
+      banned: !!profileInfo.banned, profileDetailsPartial: !!profileInfo.partial,
+      avatar: await roblox.getRobloxAvatarHeadshot(target.id).catch(() => null),
       metGroup: met ? { roleName: met.role.name, rank: met.role.rank } : null,
       discord, dashboardRole: linked && linked.role, iaRankName: linked && linked.iaRankName, iaRank: linked && linked.iaRank,
     };
