@@ -394,7 +394,7 @@ function startLoading(interaction, label) {
     i++;
     Promise.resolve()
       .then(() => interaction.editReply({
-        content: `${glyph} **${text}**\\n${meter}\\n${e('met_bot')} ${phase}`,
+        content: `${glyph} **${text}**\n${meter}\n${e('met_bot')} ${phase}`,
         embeds: [],
         components: [],
       }))
