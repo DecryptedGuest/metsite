@@ -428,7 +428,6 @@ function startLoading(interaction, label) {
   return {
     update(next, nextProgress) {
       text = String(next || text);
-      frames = loadingFrames(text);
       if (arguments.length > 1) {
         progress = nextProgress == null || !Number.isFinite(Number(nextProgress))
           ? null : Math.max(0, Math.min(100, Number(nextProgress)));
