@@ -398,7 +398,7 @@ const IDENTITY_GUILDS = ['1191048287315304470', '1574841102169669692'];
 function nicknameUsernameCandidates(member) {
   const nickname = String(member?.nickname || member?.displayName || '').trim();
   if (!nickname.includes('|')) return [];
-  return nickname.split('|').slice(1)
+  return nickname.split('|')
     .map(part => part.trim().replace(/^@+/, '').replace(/[^A-Za-z0-9_].*$/, ''))
     .filter(value => /^[A-Za-z0-9_]{3,20}$/.test(value));
 }
