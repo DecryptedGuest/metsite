@@ -417,6 +417,15 @@ function buildCommandPlan() {
     console.error('[Bot] could not build /xp:', err.message);
   }
 
+  // /gangcheck — inspect a MET member's public Roblox group memberships.
+  try {
+    const cmd = require('./gangCheckCommand').buildCommand();
+    add(XP_GUILD_IDS(), cmd);
+    global.push(cmd);
+  } catch (err) {
+    console.error('[Bot] could not build /gangcheck:', err.message);
+  }
+
   // /tempupdate — temporary administrator-only reconciliation of all linked MET XP ranks.
   try {
     const cmd = require('./tempUpdateCommand').buildCommand();
@@ -800,6 +809,10 @@ async function onInteraction(interaction) {
       || (interaction.isStringSelectMenu && interaction.isStringSelectMenu())
       || (interaction.isModalSubmit && interaction.isModalSubmit())) {
     const cid = interaction.customId || '';
+    if (cid.startsWith('gangcheck:')) {
+      return require('./gangCheckCommand').handleButton(interaction)
+        .catch(e => console.error('[Bot] /gangcheck button error:', e.message));
+    }
     if (cid.startsWith('casebuilder:')) {
       return Promise.resolve(require('./submitCaseCommand').handleComponent(interaction))
         .catch(async err => {
@@ -922,6 +935,15 @@ async function onInteraction(interaction) {
   if (interaction.commandName === 'undo') {
     return require('./undoCommand').handleUndo(interaction)
       .catch(e => console.error('[Bot] /undo error:', e.message));
+  }
+
+  if (interaction.commandName === 'gangcheck') {
+    return require('./gangCheckCommand').handle(interaction)
+      .catch(async err => {
+        console.error('[Bot] /gangcheck failed:', err.message);
+        const msg = { content: e('met_cross') + ' Roblox group check failed. Please try again shortly.', embeds: [], components: [] };
+        await (interaction.deferred || interaction.replied ? interaction.editReply(msg) : interaction.reply({ ...msg, flags: 64 })).catch(() => {});
+      });
   }
 
   if (interaction.commandName === 'xp') {
