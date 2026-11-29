@@ -46,7 +46,7 @@ function allEmbed(user, robloxId, info, groups, page) {
   else embed.addFields({ name: 'Groups', value: 'This Roblox account is not in any public groups.' });
   return embed;
 }
-function pageRow(owner, robloxId, page, total) {
+function pageRow(owner, robloxId, targetId, page, total) {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':' + targetId + ':back').setLabel('Back to summary').setStyle(ButtonStyle.Secondary),
@@ -85,6 +85,6 @@ async function handleButton(interaction) {
   }
   const pages = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
   const page = Math.max(0, Math.min(pages - 1, Number(pagePart) || 0));
-  return interaction.update({ embeds: [allEmbed(user, robloxId, info, groups, page)], components: [pageRow(owner, robloxId, page, groups.length)] });
+  return interaction.update({ embeds: [allEmbed(user, robloxId, info, groups, page)], components: [pageRow(owner, robloxId, targetId, page, groups.length)] });
 }
 module.exports = { buildCommand, handle, handleButton, gangSignal };
