@@ -43,14 +43,14 @@ async function handleQp(interaction, sign) {
       `${e('met_denied')} ${auth.why || 'Supervisor and above only.'}`);
   }
 
-  loader.update('Resolving the target member', 18);
+  loader.update('Resolving the target member');
   const member = interaction.options.getUser('member');
   const points = interaction.options.getInteger('points') * sign;
   const reason = interaction.options.getString('reason');
 
   // The sheet is keyed by Roblox username, so an unlinked member has no row to
   // adjust. Say that rather than queueing an award that can never apply.
-  loader.update('Resolving their Roblox account', 32);
+  loader.update('Resolving their Roblox account');
   let robloxUsername = null;
   try {
     const rbxId = await roblox.getRobloxIdFromDiscord(member.id);
@@ -66,7 +66,7 @@ async function handleQp(interaction, sign) {
       `${e('met_denied')} ${member} has no linked Roblox account, so there is no sheet row to adjust.`);
   }
 
-  loader.update('Queueing the adjustment', 58);
+  loader.update('Queueing the adjustment');
   const refId = `manual:${interaction.id}`;
   await enqueueQuotaAward({
     refType: 'manual', refId,
@@ -86,7 +86,7 @@ async function handleQp(interaction, sign) {
 
   // Give the outbox a moment to land before reading the total back, so the
   // reply shows the number the sheet actually holds rather than the one before.
-  loader.update('Reading the sheet back', 82);
+  loader.update('Reading the sheet back');
   await new Promise(r => setTimeout(r, 1500));
   let after = null;
   try { after = await getMemberPoints({ discordId: member.id, robloxUsername }, 'IA'); }
@@ -201,7 +201,7 @@ async function handleQuotaCommand(interaction) {
     let auth = null;
     if (changing) {
       auth = await resolveQpAuthority(interaction);
-      loader.update('Verifying IA management permissions', 15);
+      loader.update('Verifying IA management permissions');
       if (!auth.ok || !isAssistantDirectorPlus(auth)) {
         loader.stop();
         return interaction.editReply({
@@ -227,7 +227,7 @@ async function handleQuotaCommand(interaction) {
       return interaction.editReply('Without a management action, /qp only displays your own quota. Add an action to manage another member.');
     }
 
-    loader.update('Reading the IA leaderboard', changing ? 35 : 30);
+    loader.update('Reading the IA leaderboard');
     const member = await findQuotaMember(targetUser, interaction);
     const total = Number(member.total) || 0;
     let note = null;
@@ -239,7 +239,7 @@ async function handleQuotaCommand(interaction) {
       }
       const delta = action === 'ADD' ? points : action === 'REMOVE' ? -points : points - total;
       if (delta !== 0) {
-        loader.update('Queueing the points adjustment', 48);
+        loader.update('Queueing the points adjustment');
         const queued = await quotaApi.enqueueQuotaAward({
           refType: 'manual',
           refId: `qp:${interaction.id}`,
@@ -260,7 +260,7 @@ async function handleQuotaCommand(interaction) {
           summary: `${delta > 0 ? '+' : ''}${delta} QP for ${member.username}`,
           payload: { discordId: targetUser.id, robloxUsername: member.username, points: delta, action, reason: reason.trim() },
         }).catch(() => {});
-        loader.update('Applying the adjustment and checking the live total', 58);
+        loader.update('Applying the adjustment and checking the live total');
         const expected = total + delta;
         let confirmed = false;
         let refreshed = member;
@@ -271,7 +271,7 @@ async function handleQuotaCommand(interaction) {
           await new Promise(resolve => setTimeout(resolve, 600));
           refreshed = await findQuotaMember(targetUser, interaction);
           if (Number(refreshed.total) === expected) { confirmed = true; break; }
-          loader.update(`Confirming the live total · check ${attempt + 1}/8`, 58 + Math.round(((attempt + 1) / 8) * 38));
+          loader.update(`Confirming the live total · check ${attempt + 1}/8`);
         }
         note = confirmed
           ? `${action === 'SET' ? `Total set to ${points} QP` : `${delta > 0 ? '+' : ''}${delta} QP applied`} for <@${targetUser.id}>. Reason: ${reason.trim()}`
@@ -283,7 +283,7 @@ async function handleQuotaCommand(interaction) {
       }
     }
 
-    loader.update('Refreshing the leaderboard record', 82);
+    loader.update('Refreshing the leaderboard record');
     const refreshed = await findQuotaMember(targetUser, interaction);
     loader.stop();
     return interaction.editReply({
