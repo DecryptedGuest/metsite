@@ -355,30 +355,22 @@ function startEmojiSync(client) {
 // Each frame changes the system glyph while a blue scan sweeps across the
 // custom MET progress pips. Determinate callers get a real percentage; callers
 // that cannot measure work get an honest animated SCANNING indicator.
-// Contextual icon sequences. These are deliberately tied to the operation,
-// not shuffled from a bag of unrelated symbols.
-const LOAD_FRAMES = ['met_bot', 'met_database'];
-function loadingFrames(label) {
+// One icon for the actual current stage. The scan bar animates; the symbol
+// changes only when the caller reports a different operation stage.
+function loadingIcon(label) {
   const value = String(label || '').toLowerCase();
-  if (/xp|experience|rank|promotion/.test(value)) {
-    return ['met_xp', 'ia_discord', 'ia_roblox', 'met_database', 'met_promote'];
-  }
-  if (/quota|qp|leaderboard/.test(value)) {
-    return ['met_ia_quota', 'ia_discord', 'ia_roblox', 'met_database', 'met_chart'];
-  }
-  if (/case|investigation|disciplin/.test(value)) {
-    return ['met_ia_case', 'ia_discord', 'ia_roblox', 'met_database', 'met_shield'];
-  }
-  if (/ticket/.test(value)) {
-    return ['met_ticket', 'ia_discord', 'met_database'];
-  }
-  if (/roblox|group|rank/.test(value)) {
-    return ['ia_roblox', 'met_link', 'met_database'];
-  }
-  if (/discord|member|user/.test(value)) {
-    return ['ia_discord', 'met_users', 'met_database'];
-  }
-  return LOAD_FRAMES;
+  if (/roblox|group rank|group update/.test(value)) return 'ia_roblox';
+  if (/discord|member|user|rover/.test(value)) return 'ia_discord';
+  if (/xp|experience|balance|record|promotion/.test(value)) return 'met_xp';
+  if (/quota|qp/.test(value)) return 'met_ia_quota';
+  if (/leaderboard|chart|standing/.test(value)) return 'met_chart';
+  if (/case|investigation|disciplin/.test(value)) return 'met_ia_case';
+  if (/ticket|transcript/.test(value)) return 'met_ticket';
+  if (/evidence/.test(value)) return 'met_ia_evidence';
+  if (/review|approval|decision/.test(value)) return 'met_ia_verdict';
+  if (/database|sheet|queue|saving|reading/.test(value)) return 'met_database';
+  if (/search|lookup|resolv/.test(value)) return 'met_search';
+  return 'met_bot';
 }
 
 /** A Discord-safe custom-emoji meter. Null means genuinely indeterminate. */
@@ -406,11 +398,10 @@ function startLoading(interaction, label) {
   let text = String(label || 'Working');
   let progress = null;
   let live = true;
-  let frames = loadingFrames(text);
 
   const draw = () => {
     if (!live) return;
-    const glyph = e(frames[i % frames.length]) || e('met_bot');
+    const glyph = e(loadingIcon(text)) || e('met_bot');
     const meter = renderProgressBar(progress, 12, i);
     const state = progress == null ? 'IN PROGRESS' : 'TASK PROGRESS';
     i++;
@@ -439,8 +430,7 @@ function startLoading(interaction, label) {
         progress = nextProgress == null || !Number.isFinite(Number(nextProgress))
           ? null : Math.max(0, Math.min(100, Number(nextProgress)));
       }
-      // Re-select the icon family when a workflow changes its stage label.
-      // The animation remains within the same semantic family for that stage.
+      // Icon reflects the reported stage; only the scan segment animates.
       draw();
     },
     stop() { live = false; clearInterval(timer); clearTimeout(cutoff); },
