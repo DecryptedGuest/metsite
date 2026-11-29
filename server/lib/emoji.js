@@ -362,16 +362,18 @@ function startEmojiSync(client) {
 const LOAD_FRAMES = ['met_load1', 'met_load2', 'met_load3', 'met_load4'];
 
 /** A compact Discord-safe meter. Null means genuinely indeterminate progress. */
-function renderProgressBar(percent, width = 16, frame = 0) {
-  const size = Math.max(8, Math.min(24, Number(width) || 16));
+function renderProgressBar(percent, width = 12, frame = 0) {
+  const size = Math.max(8, Math.min(16, Number(width) || 12));
+  const on = e('met_dot_on') || '🔵';
+  const off = e('met_dot_off') || '⚪';
   if (percent == null || !Number.isFinite(Number(percent))) {
     const span = Math.max(2, Math.round(size / 4));
     const start = frame % Math.max(1, size - span + 1);
-    return `\`${'▱'.repeat(start)}${'▰'.repeat(span)}${'▱'.repeat(size - start - span)}\` LIVE`;
+    return `${Array.from({ length: size }, (_, i) => i >= start && i < start + span ? on : off).join('')}  LIVE`;
   }
   const pct = Math.max(0, Math.min(100, Math.round(Number(percent))));
   const filled = Math.round(size * pct / 100);
-  return `\`${'▰'.repeat(filled)}${'▱'.repeat(size - filled)}\` **${pct}%**`;
+  return `${Array.from({ length: size }, (_, i) => i < filled ? on : off).join('')}  **${pct}%**`;
 }
 
 /**
