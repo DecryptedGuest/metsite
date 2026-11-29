@@ -11,7 +11,7 @@
 // member: the outbox de-duplicates on the ref, so a per-member ref would make
 // the second adjustment of the week a no-op.
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
-const { e, startLoading } = require('./emoji');
+const { e, startLoading, renderProgressBar } = require('./emoji');
 const { enqueueQuotaAward, getMemberPoints } = require('./quota');
 const { resolveAuthority, isReviewer } = require('./iaAuthority');
 const journal = require('./actionJournal');
@@ -146,10 +146,9 @@ function quotaProgressEmbed(member, viewer, actionNote) {
   const exempt = !!q.exempt;
   const remaining = exempt || target == null ? 0 : Math.max(0, target - total);
   const ratio = target > 0 ? Math.min(1, total / target) : (exempt ? 1 : 0);
-  const filled = Math.round(ratio * 12);
   const meter = target == null ? 'Quota target unavailable'
     : exempt ? 'Exempt from weekly quota'
-    : `${'█'.repeat(filled)}${'░'.repeat(12 - filled)}  ${Math.round(ratio * 100)}%`;
+    : renderProgressBar(ratio * 100, 12);
   const embed = new QpEmbedBuilder()
     .setColor(exempt || (target != null && total >= target) ? 0x2ed896 : 0x4a8fff)
     .setTitle('INTERNAL AFFAIRS | QUOTA')
