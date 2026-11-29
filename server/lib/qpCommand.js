@@ -118,7 +118,7 @@ const {
   EmbedBuilder: QpEmbedBuilder,
   MessageFlags: QpMessageFlags,
 } = require('discord.js');
-const { startLoading: startQpLoading } = require('./emoji');
+const { startLoading: startQpLoading, renderProgressBar } = require('./emoji');
 const { resolveAuthority: resolveQpAuthority, isAssistantDirectorPlus } = require('./iaAuthority');
 const quotaApi = require('./quota');
 
@@ -195,13 +195,13 @@ async function handleQuotaCommand(interaction) {
   const changing = !!action;
 
   await interaction.deferReply(changing ? { flags: QpMessageFlags.Ephemeral } : {});
-  const loader = startQpLoading(interaction, changing ? 'Checking IA authority' : 'Reading your IA quota');
+  const loader = startQpLoading(interaction, changing ? 'Initialising quota adjustment' : 'Initialising quota lookup');
 
   try {
     let auth = null;
     if (changing) {
       auth = await resolveQpAuthority(interaction);
-      if (!auth.ok || !isAssistantDirectorPlus(auth)) {
+      loader.update('Verifying IA management permissions', 15);\n      if (!auth.ok || !isAssistantDirectorPlus(auth)) {
         loader.stop();
         return interaction.editReply({
           embeds: [new QpEmbedBuilder().setColor(0xf04f5e)
@@ -226,7 +226,7 @@ async function handleQuotaCommand(interaction) {
       return interaction.editReply('Without a management action, /qp only displays your own quota. Add an action to manage another member.');
     }
 
-    loader.update('Reading the IA leaderboard');
+    loader.update('Reading the IA leaderboard', changing ? 35 : 30);
     const member = await findQuotaMember(targetUser, interaction);
     const total = Number(member.total) || 0;
     let note = null;
@@ -238,7 +238,7 @@ async function handleQuotaCommand(interaction) {
       }
       const delta = action === 'ADD' ? points : action === 'REMOVE' ? -points : points - total;
       if (delta !== 0) {
-        loader.update('Updating the IA leaderboard');
+        loader.update('Queueing the points adjustment', 48);
         const queued = await quotaApi.enqueueQuotaAward({
           refType: 'manual',
           refId: `qp:${interaction.id}`,
@@ -259,7 +259,7 @@ async function handleQuotaCommand(interaction) {
           summary: `${delta > 0 ? '+' : ''}${delta} QP for ${member.username}`,
           payload: { discordId: targetUser.id, robloxUsername: member.username, points: delta, action, reason: reason.trim() },
         }).catch(() => {});
-        loader.update('Updating the leaderboard and confirming the adjustment');
+        loader.update('Applying the adjustment and checking the live total', 58);
         const expected = total + delta;
         let confirmed = false;
         let refreshed = member;
@@ -270,7 +270,7 @@ async function handleQuotaCommand(interaction) {
           await new Promise(resolve => setTimeout(resolve, 600));
           refreshed = await findQuotaMember(targetUser, interaction);
           if (Number(refreshed.total) === expected) { confirmed = true; break; }
-          loader.update('Waiting for the leaderboard to confirm the adjustment');
+          loader.update(`Confirming the live total · check ${attempt + 1}/8`, 58 + Math.round(((attempt + 1) / 8) * 38));
         }
         note = confirmed
           ? `${action === 'SET' ? `Total set to ${points} QP` : `${delta > 0 ? '+' : ''}${delta} QP applied`} for <@${targetUser.id}>. Reason: ${reason.trim()}`
@@ -282,7 +282,7 @@ async function handleQuotaCommand(interaction) {
       }
     }
 
-    loader.update('Refreshing the leaderboard record');
+    loader.update('Refreshing the leaderboard record', 82);
     const refreshed = await findQuotaMember(targetUser, interaction);
     loader.stop();
     return interaction.editReply({
