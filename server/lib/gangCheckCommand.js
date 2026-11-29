@@ -6,32 +6,59 @@ const PAGE_SIZE = 10;
 function gangSignal(item) {
   const id = String(item.group.id);
   const configured = new Set(String(process.env.SLR_GANG_GROUP_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
-  if (configured.has(id)) return 'Configured SLR gang group';
-  return /\bslr\b|\b(gang|cartel|mafia|street\s*crew|street\s*gang|criminal\s*crew|hood|bloods|crips)\b/.test(String(item.group.name || '').toLowerCase()) ? 'Possible gang-related group' : null;
+  if (configured.has(id)) return 'Configured gang group';
+  const name = String(item.group.name || '').toLowerCase();
+  // Deliberately avoid generic SLR/MET/division terms. Only explicit criminal-organisation indicators qualify.
+  return /\\b(gang|cartel|mafia|bloods|crips|yakuza|triad|syndicate|crime\\s+family|criminal\\s+(?:crew|organisation|organization))\\b/.test(name)
+    ? 'Possible gang-related group'
+    : null;
 }
 function clean(v, n) { return String(v || 'Unknown').replace(/[*_~|]/g, '').slice(0, n || 90); }
 function groupLine(item) {
-  const g = item.group, r = item.role, signal = gangSignal(item);
-  return '**[' + clean(g.name) + '](https://www.roblox.com/communities/' + encodeURIComponent(g.id) + ')**\n'
-    + e('ia_roblox') + ' Group ID: **' + g.id + '** • Role: **' + clean(r.name, 50) + '** (Rank ' + (Number(r.rank) || 0) + ')'
-    + (signal ? '\n' + e('met_warning') + ' ' + signal : '');
+  const g = item.group, r = item.role;
+  return '**[' + clean(g.name) + '](https://www.roblox.com/communities/' + encodeURIComponent(g.id) + ')**\\n'
+    + e('ia_roblox') + ' ID: **' + g.id + '**  |  Role: **' + clean(r.name, 50) + '** (Rank ' + (Number(r.rank) || 0) + ')';
 }
 function mainEmbed(user, robloxId, info, groups, headshot) {
   const username = info && info.username || 'Roblox user ' + robloxId;
   const candidates = groups.filter(gangSignal);
-  const known = candidates.filter(x => gangSignal(x) === 'Configured SLR gang group');
-  const possible = candidates.filter(x => gangSignal(x) !== 'Configured SLR gang group');
-  const embed = new EmbedBuilder().setColor(candidates.length ? 0xb7791f : 0x26364f)
+  const configured = candidates.filter(x => gangSignal(x) === 'Configured gang group');
+  const possible = candidates.filter(x => gangSignal(x) !== 'Configured gang group');
+  const embed = new EmbedBuilder()
+    .setColor(candidates.length ? 0x8b3030 : 0x26364f)
     .setTitle(e('ia_roblox') + ' Roblox Group Check')
-    .setDescription(e('ia_discord') + ' **Discord:** ' + user + ' (' + user.id + ')\n'
-      + e('ia_roblox') + ' **Roblox:** [' + clean(username, 40) + '](https://www.roblox.com/users/' + robloxId + '/profile)\n'
-      + '**Groups found:** ' + groups.length)
+    .setDescription(
+      e('ia_discord') + ' **Discord**  ' + user + '  `' + user.id + '`\\n' +
+      e('ia_roblox') + ' **Roblox**  [' + clean(username, 40) + '](https://www.roblox.com/users/' + robloxId + '/profile)\\n' +
+      '**Public groups**  ' + groups.length
+    )
     .setThumbnail(headshot || user.displayAvatarURL({ size: 256 }))
-    .setFooter({ text: 'SLR gang screening • Roblox user ID ' + robloxId }).setTimestamp();
-  if (known.length) embed.addFields({ name: e('met_warning') + ' Configured SLR gang groups (' + known.length + ')', value: known.slice(0, 4).map(groupLine).join('\n\n').slice(0, 1024) });
-  if (possible.length) embed.addFields({ name: e('met_search') + ' Possible gang-related groups (' + possible.length + ')', value: possible.slice(0, 4).map(groupLine).join('\n\n').slice(0, 1024) });
-  if (!candidates.length) embed.addFields({ name: e('met_tick') + ' Gang group result', value: '**No known gang groups identified.**\nNo configured or name-matched possible SLR gang groups were found in their public Roblox group list. This is not a guarantee that no unrecognised group is gang-related.' });
-  else embed.addFields({ name: 'Review note', value: 'Name matching is a screening signal, not confirmation. Use **View all Roblox groups** to manually review the full list.' });
+    .setFooter({ text: 'Roblox user ID: ' + robloxId })
+    .setTimestamp();
+
+  if (configured.length) {
+    embed.addFields({
+      name: 'Configured gang groups  •  ' + configured.length,
+      value: configured.slice(0, 8).map(groupLine).join('\\n\\n').slice(0, 1024)
+    });
+  }
+  if (possible.length) {
+    embed.addFields({
+      name: 'Other possible gang-related groups  •  ' + possible.length,
+      value: possible.slice(0, 8).map(groupLine).join('\\n\\n').slice(0, 1024)
+    });
+  }
+  if (!candidates.length) {
+    embed.addFields({
+      name: 'Screening result',
+      value: '**No recognised gang-related groups found.**'
+    });
+  } else {
+    embed.addFields({
+      name: 'Screening result',
+      value: '**' + candidates.length + ' potential match' + (candidates.length === 1 ? '' : 'es') + '** found. This is based on configured group IDs or specific group-name indicators.'
+    });
+  }
   return embed;
 }
 function allEmbed(user, robloxId, info, groups, page) {
