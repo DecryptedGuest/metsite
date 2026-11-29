@@ -282,6 +282,31 @@ async function getUserGroups(robloxUserId) {
   }
 }
 
+/**
+ * Gang screening needs to distinguish a real empty group list from a failed
+ * Roblox request. The legacy getUserGroups() intentionally returns [] on
+ * failures for older callers; this variant carries that distinction.
+ */
+async function getUserGroupsDetailed(robloxUserId) {
+  if (!robloxUserId) return { groups: [], ok: false };
+  const hit = userGroupsCache.get(String(robloxUserId));
+  if (hit && Date.now() < hit.expires) return { groups: hit.groups, ok: true, cached: true };
+  try {
+    const res = await fetch(`https://groups.roblox.com/v2/users/${robloxUserId}/groups/roles`);
+    if (!res.ok) return { groups: hit ? hit.groups : [], ok: false, status: res.status, cached: !!hit };
+    const data = await res.json();
+    const groups = (data.data || []).filter(x => x && x.group && x.role).map(x => ({
+      group: { id: String(x.group.id), name: x.group.name, memberCount: x.group.memberCount },
+      role: { id: x.role.id, name: x.role.name, rank: x.role.rank },
+    })).sort((a, b) => Number(b.role.rank) - Number(a.role.rank));
+    userGroupsCache.set(String(robloxUserId), { groups, expires: Date.now() + 15 * 60 * 1000 });
+    return { groups, ok: true, cached: false };
+  } catch (err) {
+    console.error('User groups detailed lookup error:', err.message);
+    return { groups: hit ? hit.groups : [], ok: false, cached: !!hit };
+  }
+}
+
 // Get ALL of a user's roles in a SPECIFIC group. Roblox now lets a member hold
 // more than one role in a single group; the public v2 endpoint surfaces that as
 // multiple `{ group, role }` entries for the same group id, so we collect every
@@ -972,6 +997,7 @@ module.exports = {
   getUserGroupRole,
   getUserGroupRoles,
   getUserGroups,
+  getUserGroupsDetailed,
   getOfficerProfile,
   getOfficerProfileByRobloxId,
   exileFromGroup,
