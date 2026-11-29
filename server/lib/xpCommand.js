@@ -617,10 +617,10 @@ async function handleXpCommand(interaction) {
     await interaction.editReply({ embeds: [embed] }).catch(() => {});
   };
 
-  const working = (title, body, icon = 'met_xp') => new EmbedBuilder()
+  const working = (title, body, icon = 'met_xp', percent = null) => new EmbedBuilder()
     .setColor(COLOR.working)
     .setTitle(`${e(icon)} ${title}`)
-    .setDescription(`${body || '​'}\n\n${renderProgressBar(null, 10, animationFrame++)}`);
+    .setDescription(`${body || '​'}\n\n${renderProgressBar(percent, 10, animationFrame++)}`);
   const fail = (title, body) => new EmbedBuilder()
     .setColor(COLOR.fail).setTitle(`${e('met_cross')} ${title}`).setDescription(body);
 
