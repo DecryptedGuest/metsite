@@ -110,7 +110,7 @@ function buildLeaderboard(rows, client, { viewerId, viewerPos, viewerXp, viewerM
 
 async function showLeaderboard(interaction) {
   const loader = startLoading(interaction, 'Reading XP leaderboard');
-  loader.update('Reading XP records');
+  loader.update('Reading XP records from database');
   const [rows, standing, self] = await Promise.all([
     XP.leaderboard(10).catch(() => []),
     XP.standing(interaction.user.id).catch(() => ({ position: 0, total: 0 })),
