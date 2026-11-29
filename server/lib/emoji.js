@@ -351,17 +351,16 @@ function startEmojiSync(client) {
 
 // ── Loading ───────────────────────────────────────────────────────
 //
-// The manifest carries four spinner frames (met_load1..4). The bot does not use
-// animated emoji, so a "spinner" is the ephemeral reply being edited frame by
-// frame; with no custom emoji uploaded it degrades to a plain hourglass, which
-// is exactly what the manifest's fallback is for.
-//
-// Every IA command that does real work (a sheet read, a Roblox lookup, a Discord
-// post) uses this, because those take seconds and a command that sits there
-// looking dead is one people run twice.
-const LOAD_FRAMES = ['met_load1', 'met_load2', 'met_load3', 'met_load4'];
+// Command loading is a custom-emoji status sequence, not a circular spinner.
+// Each frame changes the system glyph while a blue scan sweeps across the
+// custom MET progress pips. Determinate callers get a real percentage; callers
+// that cannot measure work get an honest animated SCANNING indicator.
+const LOAD_FRAMES = [
+  'met_search', 'met_database', 'met_link',
+  'met_ia', 'met_shield', 'met_tick',
+];
 
-/** A compact Discord-safe meter. Null means genuinely indeterminate progress. */
+/** A Discord-safe custom-emoji meter. Null means genuinely indeterminate. */
 function renderProgressBar(percent, width = 12, frame = 0) {
   const size = Math.max(8, Math.min(16, Number(width) || 12));
   const on = e('met_dot_on') || '🔵';
@@ -369,7 +368,7 @@ function renderProgressBar(percent, width = 12, frame = 0) {
   if (percent == null || !Number.isFinite(Number(percent))) {
     const span = Math.max(2, Math.round(size / 4));
     const start = frame % Math.max(1, size - span + 1);
-    return `${Array.from({ length: size }, (_, i) => i >= start && i < start + span ? on : off).join('')}  LIVE`;
+    return `${Array.from({ length: size }, (_, i) => i >= start && i < start + span ? on : off).join('')}  **SCANNING**`;
   }
   const pct = Math.max(0, Math.min(100, Math.round(Number(percent))));
   const filled = Math.round(size * pct / 100);
@@ -377,42 +376,48 @@ function renderProgressBar(percent, width = 12, frame = 0) {
 }
 
 /**
- * Start a spinner on an already-deferred interaction.
- *
- * @param {object} interaction  must already be deferred — this edits the reply
- * @param {string} label        what is happening, in the present participle
- * @returns {{update(label:string):void, stop():void}}
- *
- * Never throws and never rejects: a spinner that breaks a command is worse than
- * no spinner. `stop()` is idempotent, and MUST be called before the final
- * editReply or the last frame can land after it.
+ * Start a custom MET status animation on an already-deferred interaction.
+ * update(label, percent) accepts an optional measured percentage. Omit the
+ * percentage when the operation has no reliable way to measure its progress.
  */
 function startLoading(interaction, label) {
   let i = 0;
   let text = String(label || 'Working');
+  let progress = null;
   let live = true;
 
   const draw = () => {
     if (!live) return;
-    const frame = e(LOAD_FRAMES[i % LOAD_FRAMES.length]) || '';
+    const glyph = e(LOAD_FRAMES[i % LOAD_FRAMES.length]) || e('met_bot');
+    const meter = renderProgressBar(progress, 12, i);
+    const phase = progress == null ? 'LIVE SYSTEM SCAN' : 'TASK PROGRESS';
     i++;
-    const meter = renderProgressBar(progress, 16, i);\n    Promise.resolve().then(() => interaction.editReply({ content: `${frame} **${text}**\\n${meter}`, embeds: [], components: [] }))
+    Promise.resolve()
+      .then(() => interaction.editReply({
+        content: `${glyph} **${text}**\\n${meter}\\n${e('met_bot')} ${phase}`,
+        embeds: [],
+        components: [],
+      }))
       .catch(() => { /* the interaction may already have been answered */ });
   };
 
   draw();
-  const timer = setInterval(draw, 1200);
-  // Never let a forgotten stop() leave a timer running for the life of the
-  // process: Discord's own interaction token expires in 15 minutes anyway.
+  const timer = setInterval(draw, 900);
   const cutoff = setTimeout(() => { live = false; clearInterval(timer); }, 14 * 60 * 1000);
   if (typeof timer.unref === 'function') { timer.unref(); cutoff.unref(); }
 
   return {
-    update(next, nextProgress) { text = String(next || text); if (nextProgress !== undefined) progress = nextProgress == null ? null : Math.max(0, Math.min(100, Number(nextProgress))); draw(); },
+    update(next, nextProgress) {
+      text = String(next || text);
+      if (arguments.length > 1) {
+        progress = nextProgress == null || !Number.isFinite(Number(nextProgress))
+          ? null : Math.max(0, Math.min(100, Number(nextProgress)));
+      }
+      draw();
+    },
     stop() { live = false; clearInterval(timer); clearTimeout(cutoff); },
   };
 }
-
 module.exports = {
   e, reactionFor, buttonEmoji, urlFor, isSynced, status,
   startLoading, LOAD_FRAMES, renderProgressBar,
