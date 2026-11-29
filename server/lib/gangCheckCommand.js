@@ -49,9 +49,9 @@ function allEmbed(user, robloxId, info, groups, page) {
 function pageRow(owner, robloxId, page, total) {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':back').setLabel('Back to summary').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':' + (page - 1)).setLabel('Previous').setStyle(ButtonStyle.Secondary).setDisabled(page <= 0),
-    new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':' + (page + 1)).setLabel('Next').setStyle(ButtonStyle.Secondary).setDisabled(page >= pages - 1),
+    new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':' + targetId + ':back').setLabel('Back to summary').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':' + targetId + ':' + (page - 1)).setLabel('Previous').setStyle(ButtonStyle.Secondary).setDisabled(page <= 0),
+    new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':' + targetId + ':' + (page + 1)).setLabel('Next').setStyle(ButtonStyle.Secondary).setDisabled(page >= pages - 1),
   );
 }
 function buildCommand() {
@@ -67,21 +67,20 @@ async function handle(interaction) {
   const [info, lookup, headshot] = await Promise.all([roblox.getRobloxUserInfo(robloxId), roblox.getUserGroupsDetailed(robloxId), roblox.getRobloxAvatarHeadshot(robloxId)]);
   if (!lookup.ok) return interaction.editReply({ content: e('met_cross') + ' Roblox group data could not be retrieved right now. No gang-status conclusion was made. Please retry shortly.', embeds: [], components: [] });
   const groups = lookup.groups;
-  const button = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('gangcheck:' + interaction.user.id + ':' + robloxId + ':0').setLabel('View all ' + groups.length + ' Roblox groups').setStyle(ButtonStyle.Primary));
+  const button = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('gangcheck:' + interaction.user.id + ':' + robloxId + ':' + user.id + ':0').setLabel('View all ' + groups.length + ' Roblox groups').setStyle(ButtonStyle.Primary));
   return interaction.editReply({ embeds: [mainEmbed(user, robloxId, info, groups, headshot)], components: [button] });
 }
 async function handleButton(interaction) {
   const parts = String(interaction.customId).split(':');
-  const owner = parts[1], robloxId = parts[2], pagePart = parts[3];
+  const owner = parts[1], robloxId = parts[2], targetId = parts[3], pagePart = parts[4];
   if (interaction.user.id !== owner) return interaction.reply({ content: 'Only the person who ran /gangcheck can browse this result.', ephemeral: true });
   const [info, lookup] = await Promise.all([roblox.getRobloxUserInfo(robloxId), roblox.getUserGroupsDetailed(robloxId)]);
   if (!lookup.ok) return interaction.reply({ content: e('met_cross') + ' Roblox group data could not be retrieved. Please retry.', ephemeral: true });
   const groups = lookup.groups;
-  const originalId = interaction.message.interactionMetadata && interaction.message.interactionMetadata.user && interaction.message.interactionMetadata.user.id;
-  const user = await interaction.client.users.fetch(originalId || owner).catch(() => interaction.user);
+  const user = await interaction.client.users.fetch(targetId).catch(() => interaction.user);
   if (pagePart === 'back') {
     const headshot = await roblox.getRobloxAvatarHeadshot(robloxId);
-    const button = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':0').setLabel('View all ' + groups.length + ' Roblox groups').setStyle(ButtonStyle.Primary));
+    const button = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('gangcheck:' + owner + ':' + robloxId + ':' + targetId + ':0').setLabel('View all ' + groups.length + ' Roblox groups').setStyle(ButtonStyle.Primary));
     return interaction.update({ embeds: [mainEmbed(user, robloxId, info, groups, headshot)], components: [button] });
   }
   const pages = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
