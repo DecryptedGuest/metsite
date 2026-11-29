@@ -221,25 +221,48 @@ async function getDiscordFromRoblox(robloxUserId) {
  * Uses the public Roblox Users API — no auth needed.
  */
 async function getRobloxUserInfo(robloxUserId) {
-  try {
-    const res = await fetch(`https://users.roblox.com/v1/users/${robloxUserId}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return {
-      id:          String(data.id),
-      username:    data.name,
-      displayName: data.displayName,
-      // The same call already returns these; not passing them on meant every
-      // caller who wanted an account age had to make a second identical request.
-      // MET's tryout rule is a 100-day-old account, so somebody always wants it.
-      createdAt:   data.created || null,
-      description: data.description || null,
-      banned:      !!data.isBanned,
-    };
-  } catch (err) {
-    console.error('Roblox user info error:', err.message);
-    return null;
+  const url = `https://users.roblox.com/v1/users/${encodeURIComponent(String(robloxUserId))}`;
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, { timeout: 12000 });
+      if (res.status === 404) return null;
+      if (res.status === 429 || res.status >= 500) {
+        const retryAfter = Number(res.headers.get('retry-after'));
+        if (attempt < 3) {
+          const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
+            ? Math.min(8000, retryAfter * 1000)
+            : attempt * 1200;
+          await new Promise(resolve => setTimeout(resolve, waitMs));
+          continue;
+        }
+        console.warn(`Roblox user info API unavailable after retries [${res.status}] for user ${robloxUserId}`);
+        return null;
+      }
+      if (!res.ok) {
+        console.warn(`Roblox user info lookup rejected [${res.status}] for user ${robloxUserId}`);
+        return null;
+      }
+      const data = await res.json();
+      if (!data || !data.id || !data.name) return null;
+      return {
+        id:          String(data.id),
+        username:    data.name,
+        displayName: data.displayName,
+        createdAt:   data.created || null,
+        description: data.description || null,
+        banned:      !!data.isBanned,
+      };
+    } catch (err) {
+      lastError = err;
+      if (attempt < 3) {
+        await new Promise(resolve => setTimeout(resolve, attempt * 1200));
+        continue;
+      }
+    }
   }
+  console.error('Roblox user info error after retries:', lastError?.message || 'unknown error');
+  return null;
 }
 
 /**
