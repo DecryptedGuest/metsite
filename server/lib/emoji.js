@@ -361,9 +361,9 @@ function loadingIcon(label) {
   const value = String(label || '').toLowerCase();
   if (/roblox|group rank|group update/.test(value)) return 'ia_roblox';
   if (/discord|member|user|rover/.test(value)) return 'ia_discord';
-  if (/xp|experience|balance|record|promotion/.test(value)) return 'met_xp';
-  if (/quota|qp/.test(value)) return 'met_ia_quota';
   if (/leaderboard|chart|standing/.test(value)) return 'met_chart';
+  if (/quota|qp/.test(value)) return 'met_ia_quota';
+  if (/xp|experience|balance|record|promotion/.test(value)) return 'met_xp';
   if (/case|investigation|disciplin/.test(value)) return 'met_ia_case';
   if (/ticket|transcript/.test(value)) return 'met_ticket';
   if (/evidence/.test(value)) return 'met_ia_evidence';
