@@ -18,7 +18,7 @@
 
 const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 
-const { e, startLoading } = require('./emoji');
+const { e, startLoading, renderProgressBar } = require('./emoji');
 const XP = require('./xp');
 const xpLog = require('./xpLog');
 const { canDiscipline } = require('./disciplineAccess');
@@ -607,6 +607,7 @@ async function handleXpCommand(interaction) {
     && interaction.memberPermissions.has(PermissionFlagsBits.Administrator));
 
   let lastEdit = 0;
+  let animationFrame = 0;
   const draw = async (embed) => {
     // Same pacing rule as /infract: a floor between edits so a fast step
     // still renders as a frame, and no burst can reach a rate limit.
@@ -617,7 +618,9 @@ async function handleXpCommand(interaction) {
   };
 
   const working = (title, body, icon = 'met_xp') => new EmbedBuilder()
-    .setColor(COLOR.working).setTitle(`${e(icon)} ${title}`).setDescription(body || '​');
+    .setColor(COLOR.working)
+    .setTitle(`${e(icon)} ${title}`)
+    .setDescription(`${body || '​'}\n\n${renderProgressBar(null, 10, animationFrame++)}`);
   const fail = (title, body) => new EmbedBuilder()
     .setColor(COLOR.fail).setTitle(`${e('met_cross')} ${title}`).setDescription(body);
 
