@@ -393,11 +393,14 @@ function startLoading(interaction, label) {
     const phase = progress == null ? 'LIVE SYSTEM SCAN' : 'TASK PROGRESS';
     i++;
     Promise.resolve()
-      .then(() => interaction.editReply({
+      .then(() => {
+        if (!live) return null;
+        return interaction.editReply({
         content: `${glyph} **${text}**\n${meter}\n${e('met_bot')} ${phase}`,
         embeds: [],
         components: [],
-      }))
+      });
+      })
       .catch(() => { /* the interaction may already have been answered */ });
   };
 
