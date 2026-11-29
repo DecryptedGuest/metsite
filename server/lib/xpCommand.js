@@ -18,7 +18,7 @@
 
 const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 
-const { e } = require('./emoji');
+const { e, startLoading } = require('./emoji');
 const XP = require('./xp');
 const xpLog = require('./xpLog');
 const { canDiscipline } = require('./disciplineAccess');
@@ -109,11 +109,14 @@ function buildLeaderboard(rows, client, { viewerId, viewerPos, viewerXp, viewerM
 }
 
 async function showLeaderboard(interaction) {
+  const loader = startLoading(interaction, 'Reading XP leaderboard');
+  loader.update('Reading XP records');
   const [rows, standing, self] = await Promise.all([
     XP.leaderboard(10).catch(() => []),
     XP.standing(interaction.user.id).catch(() => ({ position: 0, total: 0 })),
     XP.getBalance(interaction.user.id).catch(() => null),
   ]);
+  loader.stop();
   return interaction.editReply({
     embeds: [buildLeaderboard(rows, interaction.client, {
       viewerId: interaction.user.id,
