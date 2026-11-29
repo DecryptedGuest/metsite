@@ -129,9 +129,6 @@ async function showLeaderboard(interaction) {
 }
 
 // ── Rendering ─────────────────────────────────────────────────────
-const SPIN = ['met_load1', 'met_load2', 'met_load3', 'met_load4'];
-const spinner = i => e(SPIN[i % SPIN.length]);
-
 function short(s, n) {
   s = String(s == null ? '' : s);
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
@@ -273,10 +270,12 @@ const LOOKUP_MS = () => {
  * its own fallback, so a card always renders — with whatever we managed to
  * find out in the time available.
  */
-async function loadOfficer(discordId, guild) {
+async function loadOfficer(discordId, guild, onProgress = null) {
   const roblox = require('./roblox');
   const t = LOOKUP_MS();
+  const report = async (label, icon) => { if (onProgress) await onProgress(label, icon); };
 
+  await report('Resolving Discord member', 'ia_discord');
   const member = guild
     ? await withTimeout(guild.members.fetch(discordId), t, null)
     : null;
@@ -284,11 +283,13 @@ async function loadOfficer(discordId, guild) {
   // The same resolver /infract uses — RoVer, then their MET Dashboard
   // account, then their MET nickname. A missing Roblox link here means no rank,
   // which means no XP placement at all.
+  await report('Resolving linked Roblox account', 'ia_roblox');
   const link = await withTimeout(
     require('./robloxLink').resolveRoblox(discordId), t, { robloxId: null, username: null });
   const robloxId = link.robloxId;
   const info = link.username ? { id: robloxId, username: link.username } : null;
 
+  await report('Checking Roblox profile and MET group rank', 'ia_roblox');
   const [avatar, groupRole] = await Promise.all([
     robloxId ? withTimeout(roblox.getRobloxAvatarHeadshot(robloxId), t, null) : null,
     robloxId ? withTimeout(require('./metRank').metRole(robloxId), t, null) : null,
@@ -304,6 +305,7 @@ async function loadOfficer(discordId, guild) {
   // creates the officer's starting balance. Retry once if the first DB operation
   // raced the database becoming ready after login/deploy; otherwise a perfectly
   // valid Inspector/Sergeant can be shown as "not on the XP ladder".
+  await report('Preparing the XP record', 'met_database');
   let seeded = await withTimeout(XP.seedFromRank(discordId, groupRole), t, null);
   if (!seeded && groupRole) {
     seeded = await withTimeout(XP.seedFromRank(discordId, groupRole), t, null);
@@ -314,11 +316,13 @@ async function loadOfficer(discordId, guild) {
   // of the two numbers, so it can only ever raise them, and once claimed it never
   // runs again for that account.
   if (robloxId || (info && info.username)) {
+    await report('Checking for pending XP', 'met_link');
     await withTimeout(XP.claimPending({
       discordId, robloxId, robloxUsername: info ? info.username : null,
     }), t, null);
   }
 
+  await report('Reading the XP balance', 'met_database');
   let row = await withTimeout(XP.getBalance(discordId), LOOKUP_MS(), null);
   // Only attach Roblox details to a row that already exists. Calling ensure()
   // unconditionally would create the very row seedFromRank just declined to,
@@ -599,7 +603,6 @@ async function handleXpCommand(interaction) {
     && typeof interaction.memberPermissions.has === 'function'
     && interaction.memberPermissions.has(PermissionFlagsBits.Administrator));
 
-  let frame = 0;
   let lastEdit = 0;
   const draw = async (embed) => {
     // Same pacing rule as /infract: a floor between edits so a fast step
@@ -610,12 +613,12 @@ async function handleXpCommand(interaction) {
     await interaction.editReply({ embeds: [embed] }).catch(() => {});
   };
 
-  const working = (title, body) => new EmbedBuilder()
-    .setColor(COLOR.working).setTitle(`${spinner(++frame)} ${title}`).setDescription(body || '​');
+  const working = (title, body, icon = 'met_xp') => new EmbedBuilder()
+    .setColor(COLOR.working).setTitle(`${e(icon)} ${title}`).setDescription(body || '​');
   const fail = (title, body) => new EmbedBuilder()
     .setColor(COLOR.fail).setTitle(`${e('met_cross')} ${title}`).setDescription(body);
 
-  await draw(working('Looking that up…'));
+  await draw(working('Resolving the request', 'Preparing the XP lookup…', 'met_xp'));
 
   // ── Argument sanity, before anything else happens ──
   if (action && (value == null)) {
@@ -678,9 +681,13 @@ async function handleXpCommand(interaction) {
   }
 
   // ── Just looking ──
-  await draw(working(`Reading ${targets.length === 1 ? 'the record' : `${targets.length} records`}…`));
+  await draw(working(`Reading ${targets.length === 1 ? 'the record' : `${targets.length} records`}…`, 'Starting the account and XP checks', 'ia_discord'));
   const officers = [];
-  for (const t of targets) officers.push(await loadOfficer(t.discordId, guild));
+  for (const t of targets) {
+    const label = t.discordId === interaction.user.id ? 'your record' : 'the officer record';
+    officers.push(await loadOfficer(t.discordId, guild, (stage, icon) =>
+      draw(working(stage, `Checking ${label} · <@${t.discordId}>`, icon))));
+  }
 
   // Reconcile the live Roblox rank with the XP-earned rank whenever /xp
   // is viewed. This is promotion-only: never lower a member whose group rank
@@ -818,7 +825,7 @@ async function runChange({ interaction, targets, problems, action, value, reason
   const board = () => [...states.entries()].map(([id, s]) => {
     const mark = s.state === 'done'    ? e('met_tick')
                : s.state === 'failed'  ? e('met_cross')
-               : s.state === 'running' ? e('met_load2')
+               : s.state === 'running' ? (s.icon ? e(s.icon) : e('met_xp'))
                : e('met_dot_off');
     return `${mark} <@${id}>${s.note ? ` · ${s.note}` : ''}`;
   }).join('\n');
@@ -830,10 +837,20 @@ async function runChange({ interaction, targets, problems, action, value, reason
   const results = [];
   for (const t of targets) {
     states.get(t.discordId).state = 'running';
-    await draw(working(`${verb}…`, board()));
+    states.get(t.discordId).icon = 'ia_discord';
+    states.get(t.discordId).note = 'Resolving Discord member';
+    await draw(working(`${verb}…`, board(), 'met_xp'));
 
     try {
-      const o = await loadOfficer(t.discordId, guild);
+      const o = await loadOfficer(t.discordId, guild, async (stage, icon) => {
+        const state = states.get(t.discordId);
+        state.icon = icon;
+        state.note = stage;
+        await draw(working(`${verb}…`, board(), icon));
+      });
+      states.get(t.discordId).icon = 'met_database';
+      states.get(t.discordId).note = 'Saving XP change';
+      await draw(working(`${verb}…`, board(), 'met_database'));
 
       const res = await XP.applyXp({
         discordId: t.discordId,
@@ -841,6 +858,10 @@ async function runChange({ interaction, targets, problems, action, value, reason
         reason, issuedById: interaction.user.id, issuedBy: issuerName,
         robloxId: o.robloxId, robloxUsername: o.robloxUsername,
       });
+
+      states.get(t.discordId).icon = 'met_note';
+      states.get(t.discordId).note = 'Writing XP activity log';
+      await draw(working(`${verb}…`, board(), 'met_note'));
 
       // The XP log — the permanent, public record. Best-effort: a log channel
       // problem must never make a successful award look failed.
@@ -856,6 +877,9 @@ async function runChange({ interaction, targets, problems, action, value, reason
       let promoted = null;
       let demoted  = null;
       if (res.promotion) {
+        states.get(t.discordId).icon = 'ia_roblox';
+        states.get(t.discordId).note = 'Updating Roblox group rank';
+        await draw(working(`${verb}…`, board(), 'ia_roblox'));
         // XP thresholds are authoritative: update the Roblox group immediately
         // rather than pausing the rank change for a separate approval card.
         promoted = await promote({
@@ -863,6 +887,9 @@ async function runChange({ interaction, targets, problems, action, value, reason
           issuedById: interaction.user.id, issuedBy: issuerName,
         });
       } else if (res.demotion) {
+        states.get(t.discordId).icon = 'ia_roblox';
+        states.get(t.discordId).note = 'Updating Roblox group rank';
+        await draw(working(`${verb}…`, board(), 'ia_roblox'));
         demoted = await demote({
           officer: o, demotion: res.demotion, xp: res.after, reason,
           issuedById: interaction.user.id, issuedBy: issuerName,
