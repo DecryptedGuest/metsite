@@ -1053,7 +1053,8 @@ async function onInteraction(interaction) {
   await interaction.deferReply({ flags: 64 }); // 64 = EPHEMERAL
 
   // Send the very first reply immediately so Discord doesn't expire the token
-  const { renderProgressBar } = require('./emoji');\n  await interaction.editReply(`<:met_load1:0> **Initialising case import**\\n${renderProgressBar(0, 18)}\\n` + 'Fetching forum posts…').catch(() => {});
+  const { renderProgressBar } = require('./emoji');
+  await interaction.editReply(`<:met_load1:0> **Initialising case import**\n${renderProgressBar(0, 18)}\nFetching forum posts…`).catch(() => {});
 
   const { importForumCases } = require('./forumImport');
   // Update Discord on every progress event — keep-alive interval handles rate limiting.
@@ -1063,7 +1064,7 @@ async function onInteraction(interaction) {
 
   // Keep-alive: ping Discord every 10s so the deferred reply token stays valid
   const keepAlive = setInterval(() => {
-    interaction.editReply(`${e('met_load2')} **CASE ARCHIVE / PROCESSING**\\n${renderProgressBar(null, 18, ++importFrame)}\\nStill processing the current phase…`).catch(() => {});
+    interaction.editReply(`${e('met_load2')} **CASE ARCHIVE / PROCESSING**\n${renderProgressBar(null, 18, ++importFrame)}\nStill processing the current phase…`).catch(() => {});
   }, 10_000);
 
   try {
