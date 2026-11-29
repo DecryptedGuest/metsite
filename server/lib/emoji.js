@@ -363,12 +363,12 @@ function loadingIcon(label) {
   if (/discord|member|user|rover/.test(value)) return 'ia_discord';
   if (/leaderboard|chart|standing/.test(value)) return 'met_chart';
   if (/quota|qp/.test(value)) return 'met_ia_quota';
+  if (/database|sheet|queue|saving|reading|records/.test(value)) return 'met_database';
   if (/xp|experience|balance|record|promotion/.test(value)) return 'met_xp';
   if (/case|investigation|disciplin/.test(value)) return 'met_ia_case';
   if (/ticket|transcript/.test(value)) return 'met_ticket';
   if (/evidence/.test(value)) return 'met_ia_evidence';
   if (/review|approval|decision/.test(value)) return 'met_ia_verdict';
-  if (/database|sheet|queue|saving|reading/.test(value)) return 'met_database';
   if (/search|lookup|resolv/.test(value)) return 'met_search';
   return 'met_bot';
 }
