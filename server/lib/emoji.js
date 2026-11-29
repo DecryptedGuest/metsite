@@ -362,7 +362,7 @@ function loadingIcon(label) {
   if (/roblox|group rank|group update/.test(value)) return 'ia_roblox';
   if (/discord|member|user|rover/.test(value)) return 'ia_discord';
   if (/leaderboard|chart|standing/.test(value)) return 'met_chart';
-  if (/quota|qp/.test(value)) return 'met_ia_quota';
+  if (/quota|qp|points adjustment|adding points|removing points/.test(value)) return 'met_ia_quota';
   if (/database|sheet|queue|saving|reading|records/.test(value)) return 'met_database';
   if (/xp|experience|balance|record|promotion/.test(value)) return 'met_xp';
   if (/case|investigation|disciplin/.test(value)) return 'met_ia_case';
