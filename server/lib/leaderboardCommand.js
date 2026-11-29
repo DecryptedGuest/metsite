@@ -35,8 +35,7 @@ const MEDALS = ['met_trophy', 'met_star', 'met_rank'];
 function meter(total, target) {
   if (target == null || target <= 0) return '';
   const pct = Math.min(1, total / target);
-  const filled = Math.round(pct * 10);
-  return ` \`${'█'.repeat(filled)}${'░'.repeat(10 - filled)}\` ${Math.round(pct * 100)}%`;
+  return ` ${renderProgressBar(pct * 100, 10)}`;
 }
 
 function line(m, i) {
