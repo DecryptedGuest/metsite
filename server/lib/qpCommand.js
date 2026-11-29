@@ -43,13 +43,14 @@ async function handleQp(interaction, sign) {
       `${e('met_denied')} ${auth.why || 'Supervisor and above only.'}`);
   }
 
+  loader.update('Resolving the target member', 18);
   const member = interaction.options.getUser('member');
   const points = interaction.options.getInteger('points') * sign;
   const reason = interaction.options.getString('reason');
 
   // The sheet is keyed by Roblox username, so an unlinked member has no row to
   // adjust. Say that rather than queueing an award that can never apply.
-  loader.update('Resolving their Roblox account');
+  loader.update('Resolving their Roblox account', 32);
   let robloxUsername = null;
   try {
     const rbxId = await roblox.getRobloxIdFromDiscord(member.id);
@@ -65,7 +66,7 @@ async function handleQp(interaction, sign) {
       `${e('met_denied')} ${member} has no linked Roblox account, so there is no sheet row to adjust.`);
   }
 
-  loader.update('Queueing the adjustment');
+  loader.update('Queueing the adjustment', 58);
   const refId = `manual:${interaction.id}`;
   await enqueueQuotaAward({
     refType: 'manual', refId,
@@ -85,7 +86,7 @@ async function handleQp(interaction, sign) {
 
   // Give the outbox a moment to land before reading the total back, so the
   // reply shows the number the sheet actually holds rather than the one before.
-  loader.update('Reading the sheet back');
+  loader.update('Reading the sheet back', 82);
   await new Promise(r => setTimeout(r, 1500));
   let after = null;
   try { after = await getMemberPoints({ discordId: member.id, robloxUsername }, 'IA'); }
