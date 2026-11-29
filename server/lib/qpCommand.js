@@ -200,7 +200,8 @@ async function handleQuotaCommand(interaction) {
     let auth = null;
     if (changing) {
       auth = await resolveQpAuthority(interaction);
-      loader.update('Verifying IA management permissions', 15);\n      if (!auth.ok || !isAssistantDirectorPlus(auth)) {
+      loader.update('Verifying IA management permissions', 15);
+      if (!auth.ok || !isAssistantDirectorPlus(auth)) {
         loader.stop();
         return interaction.editReply({
           embeds: [new QpEmbedBuilder().setColor(0xf04f5e)
