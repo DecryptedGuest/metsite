@@ -361,6 +361,19 @@ function startEmojiSync(client) {
 // looking dead is one people run twice.
 const LOAD_FRAMES = ['met_load1', 'met_load2', 'met_load3', 'met_load4'];
 
+/** A compact Discord-safe meter. Null means genuinely indeterminate progress. */
+function renderProgressBar(percent, width = 16, frame = 0) {
+  const size = Math.max(8, Math.min(24, Number(width) || 16));
+  if (percent == null || !Number.isFinite(Number(percent))) {
+    const span = Math.max(2, Math.round(size / 4));
+    const start = frame % Math.max(1, size - span + 1);
+    return `\`${'▱'.repeat(start)}${'▰'.repeat(span)}${'▱'.repeat(size - start - span)}\` LIVE`;
+  }
+  const pct = Math.max(0, Math.min(100, Math.round(Number(percent))));
+  const filled = Math.round(size * pct / 100);
+  return `\`${'▰'.repeat(filled)}${'▱'.repeat(size - filled)}\` **${pct}%**`;
+}
+
 /**
  * Start a spinner on an already-deferred interaction.
  *
@@ -381,7 +394,7 @@ function startLoading(interaction, label) {
     if (!live) return;
     const frame = e(LOAD_FRAMES[i % LOAD_FRAMES.length]) || '';
     i++;
-    Promise.resolve().then(() => interaction.editReply({ content: `${frame} ${text}…`, embeds: [], components: [] }))
+    const meter = renderProgressBar(progress, 16, i);\n    Promise.resolve().then(() => interaction.editReply({ content: `${frame} **${text}**\\n${meter}`, embeds: [], components: [] }))
       .catch(() => { /* the interaction may already have been answered */ });
   };
 
@@ -393,14 +406,14 @@ function startLoading(interaction, label) {
   if (typeof timer.unref === 'function') { timer.unref(); cutoff.unref(); }
 
   return {
-    update(next) { text = String(next || text); draw(); },
+    update(next, nextProgress) { text = String(next || text); if (nextProgress !== undefined) progress = nextProgress == null ? null : Math.max(0, Math.min(100, Number(nextProgress))); draw(); },
     stop() { live = false; clearInterval(timer); clearTimeout(cutoff); },
   };
 }
 
 module.exports = {
   e, reactionFor, buttonEmoji, urlFor, isSynced, status,
-  startLoading, LOAD_FRAMES,
+  startLoading, LOAD_FRAMES, renderProgressBar,
   byGuildName, firstGuildEmoji,
   syncEmoji, syncGuildEmoji, startEmojiSync,
   findGuildStrays, purgeGuildEmoji,
