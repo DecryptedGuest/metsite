@@ -891,6 +891,11 @@ async function runChange({ interaction, targets, problems, action, value, reason
         promoted = await promote({
           officer: o, promotion: res.promotion, xp: res.after,
           issuedById: interaction.user.id, issuedBy: issuerName,
+          onProgress: async (label, icon) => {
+            const state = states.get(t.discordId);
+            state.icon = icon; state.note = label;
+            await draw(working(`${verb}…`, board(), icon));
+          },
         });
       } else if (res.demotion) {
         states.get(t.discordId).icon = 'ia_roblox';
@@ -899,6 +904,11 @@ async function runChange({ interaction, targets, problems, action, value, reason
         demoted = await demote({
           officer: o, demotion: res.demotion, xp: res.after, reason,
           issuedById: interaction.user.id, issuedBy: issuerName,
+          onProgress: async (label, icon) => {
+            const state = states.get(t.discordId);
+            state.icon = icon; state.note = label;
+            await draw(working(`${verb}…`, board(), icon));
+          },
         });
       }
 
@@ -984,12 +994,14 @@ async function queuePromotion({ officer, promotion, xp, issuedById, issuedBy, re
 }
 
 /** Execute an already-approved XP promotion. */
-async function promote({ officer, promotion, xp, issuedById, issuedBy }) {
+async function promote({ officer, promotion, xp, issuedById, issuedBy, onProgress = null }) {
   const { from, to } = promotion;
+  const report = async (label, icon) => { if (onProgress) await onProgress(label, icon); };
 
   // The approval card may have been created before a Roblox link was
   // refreshed. Re-resolve from our own stored link before touching the group;
   // never rely on a stale Discord/Roblox mapping captured at XP-award time.
+  await report('Confirming Roblox account', 'ia_roblox');
   let robloxId = officer.robloxId ? String(officer.robloxId) : null;
   if (!robloxId && officer.discordId) {
     try {
@@ -998,12 +1010,14 @@ async function promote({ officer, promotion, xp, issuedById, issuedBy }) {
     } catch (_) {}
   }
 
+  await report('Applying Roblox group promotion', 'ia_roblox');
   let group = await XP.promoteInGroup(robloxId, to);
   // Keep the Discord nickname and rank roles aligned with the live group rank.
   // RoVer's Update Server handles both; syncIdentity falls back to the bot for
   // the nickname if RoVer is unavailable or does not apply it.
   let discordSync = null;
   if (group.ok) {
+    await report('Syncing Discord rank and nickname', 'ia_discord');
     discordSync = await require('./rover').syncIdentity({
       discordId: officer.discordId, robloxId, rankName: to.name,
     }).catch(err => ({ nickname: null, via: 'none', note: err.message }));
@@ -1016,6 +1030,8 @@ async function promote({ officer, promotion, xp, issuedById, issuedBy }) {
     group = await XP.promoteInGroup(robloxId, to);
   }
 
+  await report('Sending promotion notice on Discord', 'ia_discord');
+  await report('Sending rank-change notice on Discord', 'ia_discord');
   let dmSent = false;
   try {
     dmSent = await require('./bot').dmMemberNotice(officer.discordId, {
@@ -1033,11 +1049,13 @@ async function promote({ officer, promotion, xp, issuedById, issuedBy }) {
     });
   } catch (err) { dmSent = false; }
 
+  await report('Recording promotion in XP database', 'met_database');
   await XP.recordPromotion({
     discordId: officer.discordId, from, to,
     groupResult: group, issuedById, issuedBy,
   }).catch(() => {});
 
+  await report('Writing promotion to XP log', 'met_note');
   await xpLog.logPromotion({
     discordId: officer.discordId,
     memberName: officer.displayName,
@@ -1057,12 +1075,15 @@ async function promote({ officer, promotion, xp, issuedById, issuedBy }) {
  * the XP off and gave a reason; the officer is entitled to know what happened
  * and what it would take to get back, not to be told off by a bot.
  */
-async function demote({ officer, demotion, xp, reason, issuedById, issuedBy }) {
+async function demote({ officer, demotion, xp, reason, issuedById, issuedBy, onProgress = null }) {
   const { from, to } = demotion;
+  const report = async (label, icon) => { if (onProgress) await onProgress(label, icon); };
 
+  await report('Applying Roblox group rank change', 'ia_roblox');
   const group = await XP.demoteInGroup(officer.robloxId, to);
   let discordSync = null;
   if (group.ok) {
+    await report('Syncing Discord rank and nickname', 'ia_discord');
     discordSync = await require('./rover').syncIdentity({
       discordId: officer.discordId, robloxId: officer.robloxId, rankName: to.name,
     }).catch(err => ({ nickname: null, via: 'none', note: err.message }));
@@ -1088,11 +1109,13 @@ async function demote({ officer, demotion, xp, reason, issuedById, issuedBy }) {
     });
   } catch (err) { dmSent = false; }
 
+  await report('Recording rank change in XP database', 'met_database');
   await XP.recordDemotion({
     discordId: officer.discordId, from, to,
     groupResult: group, issuedById, issuedBy,
   }).catch(() => {});
 
+  await report('Writing rank change to XP log', 'met_note');
   await xpLog.logDemotion({
     discordId: officer.discordId,
     memberName: officer.displayName,
