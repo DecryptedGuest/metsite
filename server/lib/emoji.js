@@ -355,6 +355,9 @@ function startEmojiSync(client) {
 // Each frame changes the system glyph while a blue scan sweeps across the
 // custom MET progress pips. Determinate callers get a real percentage; callers
 // that cannot measure work get an honest animated SCANNING indicator.
+// Retained as a small default frame set for backwards-compatible exports.
+const LOAD_FRAMES = ['met_bot', 'met_database'];
+
 // One icon for the actual current stage. The scan bar animates; the symbol
 // changes only when the caller reports a different operation stage.
 function loadingIcon(label) {
