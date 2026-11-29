@@ -844,8 +844,8 @@ async function runChange({ interaction, targets, problems, action, value, reason
   }).join('\n');
 
   const verb = action === 'ADD' ? `Adding ${value} XP` : action === 'REMOVE' ? `Removing ${value} XP` : `Setting XP to ${value}`;
-  const completedPercent = () => Math.round((results.length / targets.length) * 100);
   const results = [];
+  const completedPercent = () => Math.round((results.length / targets.length) * 100);
 
   await draw(working(`${verb}…`, board(), 'met_xp', 0));
 
@@ -1039,7 +1039,6 @@ async function promote({ officer, promotion, xp, issuedById, issuedBy, onProgres
   }
 
   await report('Sending promotion notice on Discord', 'ia_discord');
-  await report('Sending rank-change notice on Discord', 'ia_discord');
   let dmSent = false;
   try {
     dmSent = await require('./bot').dmMemberNotice(officer.discordId, {
