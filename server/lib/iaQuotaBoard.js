@@ -187,6 +187,19 @@ async function verifyIaMembership(client, members) {
     }
     if (!robloxId) continue;
 
+    // The Discord-linked Roblox user ID is the authoritative identity. The
+    // username stored in the message may be stale or may have come from a
+    // nickname/transcript, so refresh it from Roblox by the linked numeric ID.
+    // If the profile endpoint is temporarily unavailable, retain the existing
+    // label rather than replacing it with an unverified guess.
+    let canonicalUsername = null;
+    try {
+      const profile = await roblox.getRobloxUserInfo(robloxId);
+      canonicalUsername = profile?.username || null;
+    } catch (err) {
+      console.warn('[IA Quota Board] Roblox profile refresh failed:', err.message);
+    }
+
     const diag = {};
     let iaRole = null;
     try {
@@ -203,7 +216,11 @@ async function verifyIaMembership(client, members) {
     }
     if (!iaRole || Number(iaRole.rank) <= 0) continue;
 
-    const current = { ...member, rank: rankLabel(iaRole.name || member.rank) };
+    const current = {
+      ...member,
+      ...(canonicalUsername ? { username: canonicalUsername } : {}),
+      rank: rankLabel(iaRole.name || member.rank),
+    };
     if (rankOrder(current.rank) <= rankOrder('Probationary Investigator')) verified.push(current);
   }
   return verified;
