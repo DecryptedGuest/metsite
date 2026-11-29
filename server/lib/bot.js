@@ -1063,6 +1063,7 @@ async function onInteraction(interaction) {
   };
 
   // Keep-alive: ping Discord every 10s so the deferred reply token stays valid
+  let importFrame = 0;
   const keepAlive = setInterval(() => {
     interaction.editReply(`${e('met_load2')} **CASE ARCHIVE / PROCESSING**\n${renderProgressBar(null, 18, ++importFrame)}\nStill processing the current phase…`).catch(() => {});
   }, 10_000);
