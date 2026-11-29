@@ -8,7 +8,7 @@
 // Command officer on 25 and a High Command officer on 25 are not in the same
 // position, and one list would imply they were.
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
-const { e, startLoading } = require('./emoji');
+const { e, startLoading, renderProgressBar } = require('./emoji');
 const { getAllMembersPoints } = require('./quota');
 
 function buildCommand() {
