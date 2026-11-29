@@ -837,26 +837,27 @@ async function runChange({ interaction, targets, problems, action, value, reason
   }).join('\n');
 
   const verb = action === 'ADD' ? `Adding ${value} XP` : action === 'REMOVE' ? `Removing ${value} XP` : `Setting XP to ${value}`;
-
-  await draw(working(`${verb}…`, board()));
-
+  const completedPercent = () => Math.round((results.length / targets.length) * 100);
   const results = [];
+
+  await draw(working(`${verb}…`, board(), 'met_xp', 0));
+
   for (const t of targets) {
     states.get(t.discordId).state = 'running';
     states.get(t.discordId).icon = 'ia_discord';
     states.get(t.discordId).note = 'Resolving Discord member';
-    await draw(working(`${verb}…`, board(), 'met_xp'));
+    await draw(working(`${verb}…`, board(), 'met_xp', completedPercent()));
 
     try {
       const o = await loadOfficer(t.discordId, guild, async (stage, icon) => {
         const state = states.get(t.discordId);
         state.icon = icon;
         state.note = stage;
-        await draw(working(`${verb}…`, board(), icon));
+        await draw(working(`${verb}…`, board(), icon, completedPercent()));
       });
       states.get(t.discordId).icon = 'met_database';
       states.get(t.discordId).note = 'Saving XP change';
-      await draw(working(`${verb}…`, board(), 'met_database'));
+      await draw(working(`${verb}…`, board(), 'met_database', completedPercent()));
 
       const res = await XP.applyXp({
         discordId: t.discordId,
@@ -867,7 +868,7 @@ async function runChange({ interaction, targets, problems, action, value, reason
 
       states.get(t.discordId).icon = 'met_note';
       states.get(t.discordId).note = 'Writing XP activity log';
-      await draw(working(`${verb}…`, board(), 'met_note'));
+      await draw(working(`${verb}…`, board(), 'met_note', completedPercent()));
 
       // The XP log — the permanent, public record. Best-effort: a log channel
       // problem must never make a successful award look failed.
@@ -885,7 +886,7 @@ async function runChange({ interaction, targets, problems, action, value, reason
       if (res.promotion) {
         states.get(t.discordId).icon = 'ia_roblox';
         states.get(t.discordId).note = 'Updating Roblox group rank';
-        await draw(working(`${verb}…`, board(), 'ia_roblox'));
+        await draw(working(`${verb}…`, board(), 'ia_roblox', completedPercent()));
         // XP thresholds are authoritative: update the Roblox group immediately
         // rather than pausing the rank change for a separate approval card.
         promoted = await promote({
@@ -894,20 +895,20 @@ async function runChange({ interaction, targets, problems, action, value, reason
           onProgress: async (label, icon) => {
             const state = states.get(t.discordId);
             state.icon = icon; state.note = label;
-            await draw(working(`${verb}…`, board(), icon));
+            await draw(working(`${verb}…`, board(), icon, completedPercent()));
           },
         });
       } else if (res.demotion) {
         states.get(t.discordId).icon = 'ia_roblox';
         states.get(t.discordId).note = 'Updating Roblox group rank';
-        await draw(working(`${verb}…`, board(), 'ia_roblox'));
+        await draw(working(`${verb}…`, board(), 'ia_roblox', completedPercent()));
         demoted = await demote({
           officer: o, demotion: res.demotion, xp: res.after, reason,
           issuedById: interaction.user.id, issuedBy: issuerName,
           onProgress: async (label, icon) => {
             const state = states.get(t.discordId);
             state.icon = icon; state.note = label;
-            await draw(working(`${verb}…`, board(), icon));
+            await draw(working(`${verb}…`, board(), icon, completedPercent()));
           },
         });
       }
@@ -925,7 +926,7 @@ async function runChange({ interaction, targets, problems, action, value, reason
       s.note = short(err.message, 90);
       results.push({ id: t.discordId, ok: false, error: err.message });
     }
-    await draw(working(`${verb}…`, board()));
+    await draw(working(`${verb}…`, board(), 'met_xp', completedPercent()));
   }
 
   // ── Settle ──
