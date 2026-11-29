@@ -118,7 +118,7 @@ const {
   EmbedBuilder: QpEmbedBuilder,
   MessageFlags: QpMessageFlags,
 } = require('discord.js');
-const { startLoading: startQpLoading, renderProgressBar } = require('./emoji');
+const { startLoading: startQpLoading } = require('./emoji');
 const { resolveAuthority: resolveQpAuthority, isAssistantDirectorPlus } = require('./iaAuthority');
 const quotaApi = require('./quota');
 
