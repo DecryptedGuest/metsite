@@ -718,6 +718,16 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         if (!investigatorRoblox.username && ['786', '787', '788'].includes(ref)) {
           investigatorRoblox.username = 'RealLifelsGame';
         }
+        // Resolve the Roblox username to its numeric ID as well. RoVer's
+        // reverse lookup needs that ID when the Discord nickname scan misses.
+        if (investigatorRoblox.username && !investigatorRoblox.id) {
+          investigatorRoblox.id = await require('./roblox')
+            .getRobloxIdFromUsername(investigatorRoblox.username)
+            .catch(err => {
+              console.warn('[IA] Roblox username lookup failed for case #' + ref + ': ' + err.message);
+              return null;
+            });
+        }
         let officerDiscordId = String(officerText).match(/<@!?(\d{17,20})>/)?.[1] || null;
         let investigatorDiscordId = String(investigatorText).match(/<@!?(\d{17,20})>/)?.[1] || null;
         const officerDiscordUsername = (String(officerText).match(/Discord:\s*@?([A-Za-z0-9_.]{2,32})/i) || [])[1] || null;
@@ -725,6 +735,10 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         let investigatorMember = null;
         if (!investigatorDiscordId && investigatorDiscordUsername) {
           investigatorMember = await findDiscordMemberByDiscordUsername(client, investigatorDiscordUsername);
+          investigatorDiscordId = investigatorMember?.id || null;
+        }
+        if (!investigatorDiscordId && ['786', '787', '788'].includes(ref)) {
+          investigatorMember = await findDiscordMemberByDiscordUsername(client, investigatorRoblox.username);
           investigatorDiscordId = investigatorMember?.id || null;
         }
         if (!investigatorDiscordId && investigatorRoblox.username) {
