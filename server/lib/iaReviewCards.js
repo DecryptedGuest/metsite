@@ -711,6 +711,13 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         };
         const officerRoblox = extractRoblox(officerText);
         const investigatorRoblox = extractRoblox(investigatorText);
+        // The three forum-only cases #786-#788 were all filed by the same
+        // investigator, shown in the forum listing as "INV | RealLifelsGame".
+        // The older embed omitted a consistently labelled Roblox field, so use
+        // this user-supplied forum identity only for those specific case refs.
+        if (!investigatorRoblox.username && ['786', '787', '788'].includes(ref)) {
+          investigatorRoblox.username = 'RealLifelsGame';
+        }
         let officerDiscordId = String(officerText).match(/<@!?(\d{17,20})>/)?.[1] || null;
         let investigatorDiscordId = String(investigatorText).match(/<@!?(\d{17,20})>/)?.[1] || null;
         const officerDiscordUsername = (String(officerText).match(/Discord:\s*@?([A-Za-z0-9_.]{2,32})/i) || [])[1] || null;
