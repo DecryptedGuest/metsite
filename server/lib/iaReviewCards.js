@@ -612,6 +612,162 @@ const postCaseCard = async (client, kase, extra = {}) => {
   return { forumThreadId, reviewMessageId };
 };
 
+// Restore explicitly reported forum-only cases. The forum starter is the
+// source record for these legacy entries; only reconstruct a DB row when the
+// investigator can be matched to a real site account, so review/audit actions
+// retain the correct submitter identity.
+async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788']) {
+  if (!client || !requestedRefs.length) return { restored: 0, posted: 0 };
+  const prisma = require('./db');
+  try {
+    const forum = await client.channels.fetch(String(casesForumChannelId()));
+    const review = await client.channels.fetch(String(casesChannelId()));
+    if (!forum?.threads || !review?.isTextBased()) throw new Error('IA case channels are unavailable');
+
+    const active = await forum.threads.fetchActive();
+    const threads = [...active.threads.values()];
+    const archived = await forum.threads.fetchArchived({ type: 'public', limit: 100 }).catch(() => null);
+    if (archived?.threads) threads.push(...archived.threads.values());
+
+    const reviewMessages = await review.messages.fetch({ limit: 100 });
+    const alreadyPosted = new Set();
+    for (const message of reviewMessages.values()) {
+      const match = String(message.embeds?.[0]?.title || '').match(/^Case #(.+)$/i);
+      if (match) alreadyPosted.add(String(match[1]).trim());
+    }
+
+    let restored = 0;
+    let posted = 0;
+    for (const requested of requestedRefs) {
+      const ref = String(requested).replace(/^#/, '');
+      const thread = threads.find(item => {
+        const match = String(item.name || '').match(/\\bCase\\s+#?(\\d+)\\b/i);
+        return match && match[1] === ref;
+      });
+      if (!thread) {
+        console.warn(`[IA] cannot recover case #${ref}: forum thread was not found in active/recent archived threads`);
+        continue;
+      }
+
+      let kase = await prisma.case.findFirst({
+        where: { caseRef: { in: [`#${ref}`, ref] } },
+      }).catch(() => null);
+
+      if (!kase) {
+        const tagNames = (thread.appliedTags || []).map(id =>
+          forum.availableTags?.find(tag => String(tag.id) === String(id))?.name || ''
+        ).map(name => name.toLowerCase());
+        if (tagNames.some(name => ['approved', 'denied', 'expired', 'overruled'].includes(name))) {
+          console.warn(`[IA] case #${ref} is already marked decided in the forum; not recreating a pending review`);
+          continue;
+        }
+
+        const starter = await thread.fetchStarterMessage();
+        const fields = starter.embeds?.[0]?.fields || [];
+        const getField = name => fields.find(field => String(field.name || '').toLowerCase() === name.toLowerCase())?.value || '';
+        const officerText = getField('Officer Information') || getField('Officer');
+        const investigatorText = getField('Investigator Information') || getField('Investigator');
+        const punishmentText = getField('Punishments') || getField('Punishment');
+        const reason = trim(getField('Reason'), 1000);
+        const notes = trim(getField('Notes'), 1000) || 'N/A';
+        const extractRoblox = value => {
+          const linked = String(value || '').match(/\\[\\*\\*([^*]+)\\*\\*\\]\\(https?:\\/\\/www\\.roblox\\.com\\/users\\/(\\d+)\\/profile\\)/i);
+          if (linked) return { username: linked[1].trim(), id: linked[2] };
+          const plain = String(value || '').match(/Roblox:\\s*(?:\\*\\*)?([A-Za-z0-9_]{3,20})/i);
+          return plain ? { username: plain[1], id: null } : { username: null, id: null };
+        };
+        const officerRoblox = extractRoblox(officerText);
+        const investigatorRoblox = extractRoblox(investigatorText);
+        const officerDiscordId = String(officerText).match(/<@!?(\\d{17,20})>/)?.[1] || null;
+        let investigatorDiscordId = String(investigatorText).match(/<@!?(\\d{17,20})>/)?.[1] || null;
+        if (!investigatorDiscordId && investigatorRoblox.username) {
+          const member = await findDiscordMemberByRobloxUsername(client, investigatorRoblox.username);
+          investigatorDiscordId = member?.id || null;
+        }
+        let investigatorUser = investigatorDiscordId
+          ? await prisma.user.findUnique({ where: { discordId: String(investigatorDiscordId) } }).catch(() => null)
+          : null;
+        if (!investigatorUser && investigatorRoblox.id) {
+          investigatorUser = await prisma.user.findFirst({ where: { robloxId: String(investigatorRoblox.id) } }).catch(() => null);
+        }
+        if (!investigatorUser) {
+          console.warn(`[IA] cannot restore case #${ref}: investigator could not be matched to a site account`);
+          continue;
+        }
+
+        const actionLines = [...String(punishmentText).matchAll(/›\\s*\\*\\*(.+?)\\*\\*/g)].map(match => match[1].trim());
+        const actions = actionLines.map(name => {
+          const line = String(punishmentText).split('\\n').find(item => item.includes(`**${name}**`)) || '';
+          const duration = line.match(/·\\s*\\*\\*(\\d+)\\*\\*\\s*days?/i);
+          const code = line.match(/·\\s*`([^`]+)`/);
+          return { action: name, durationDays: duration ? Number(duration[1]) : null, ...(code ? { code: code[1] } : {}) };
+        });
+        if (!officerRoblox.username || !investigatorRoblox.username || !actions.length || !reason) {
+          console.warn(`[IA] cannot restore case #${ref}: forum card is missing required identity, punishment, or reason data`);
+          continue;
+        }
+
+        const caseLink = /^https?:\\/\\//i.test(String(starter.content || '').trim()) ? String(starter.content).trim() : null;
+        try {
+          kase = await prisma.case.create({
+            data: {
+              caseRef: `#${ref}`,
+              userId: investigatorUser.id,
+              officerDiscordId,
+              robloxUserId: officerRoblox.id,
+              robloxUsername: officerRoblox.username,
+              action: actions.map(item => item.action).join(', '),
+              actions,
+              reason,
+              notes,
+              caseLink,
+              investigatorRobloxId: investigatorRoblox.id,
+              investigatorRobloxUsername: investigatorRoblox.username,
+              investigatorDiscordUsername: investigatorUser.discordUsername,
+              investigatorRank: (String(investigatorText).match(/IA Rank:\\s*\\*\\*(.+?)\\*\\*/) || [])[1] || null,
+              cardMessageId: thread.id,
+              status: 'PENDING',
+              createdAt: thread.createdAt || new Date(),
+            },
+          });
+          await prisma.caseAction.create({
+            data: { caseId: kase.id, actionType: 'CREATED', performedBy: investigatorUser.id, notes: 'Restored from existing IA case forum thread after missing database record was detected' },
+          }).catch(err => console.warn(`[IA] restored case #${ref} audit entry failed: ${err.message}`));
+          restored += 1;
+          console.log(`[IA] restored missing database record for case #${ref} from forum thread ${thread.id}`);
+        } catch (err) {
+          console.error(`[IA] could not restore case #${ref} from forum thread: ${err.message}`);
+          continue;
+        }
+      } else if (String(kase.status || '').toUpperCase() !== 'PENDING') {
+        continue;
+      } else if (!kase.cardMessageId) {
+        await prisma.case.update({ where: { id: kase.id }, data: { cardMessageId: thread.id } }).catch(() => {});
+      }
+
+      if (!alreadyPosted.has(ref) && String(kase.status || '').toUpperCase() === 'PENDING') {
+        const reviewMessageId = await buildAndPost(
+          client,
+          casesChannelId(),
+          () => ({ embed: caseReviewCard(kase), components: reviewButtons('case', kase.id) }),
+          'recovered forum-only case review',
+          { ping: true, users: [kase.officerDiscordId].filter(Boolean) },
+        );
+        if (reviewMessageId) {
+          alreadyPosted.add(ref);
+          posted += 1;
+          console.log(`[IA] posted recovered case #${ref} to review channel ${casesChannelId()} (${reviewMessageId})`);
+        }
+      }
+    }
+    console.log(`[IA] forum-only case recovery · restored ${restored} database records, posted ${posted} review cards`);
+    return { restored, posted };
+  } catch (err) {
+    console.error(`[IA] forum-only case recovery failed: ${err.message}`);
+    return { restored: 0, posted: 0, error: err.message };
+  }
+}
+
 // Reconcile recent pending cases against the live review queue. This repairs
 // forum-only cases left by a partial post, without making duplicate threads.
 async function repairPendingCaseReviewCards(client) {
@@ -789,7 +945,7 @@ async function finaliseCard(client, channelId, messageId, embed, caseRecord = nu
 
 module.exports = { caseReviewCard,
   caseCard, ticketCard, punishmentLines,
-  postCaseCard, repairPendingCaseReviewCards, postTicketCard, postCard, finaliseCard, reviewButtons, applyCaseStatusTag,
+  postCaseCard, repairPendingCaseReviewCards, repairForumOnlyCases, postTicketCard, postCard, finaliseCard, reviewButtons, applyCaseStatusTag,
   casesChannelId, casesForumChannelId, ticketsChannelId, reviewerRoleId, reviewerPing,
 };
 
