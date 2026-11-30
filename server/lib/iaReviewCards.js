@@ -390,7 +390,7 @@ async function buildAndPost(client, channelId, build, what, options = {}) {
     });
     return null;
   }
-  return postCard(client, channelId, embed, components, { ping: options.ping === true });
+  return postCard(client, channelId, embed, components, { ping: options.ping === true, users: options.users || [] });
 }
 
 // Identity matching is exact and Roblox-verified. Role prefixes are separated from
@@ -549,20 +549,19 @@ async function resolveOfficerIdentity(client, kase) {
   return result;
 }
 
-const postCaseCard = async (client, kase, extra) => {
-  if (!client) return null;
+const postCaseCard = async (client, kase, extra = {}) => {
+  if (!client) return { forumThreadId: null, reviewMessageId: null };
   let caseForCards = kase;
   let forumThreadId = null;
-  let investigatorDiscordId = extra?.investigatorDiscordId || null;
+  let investigatorDiscordId = extra.investigatorDiscordId || null;
+
+  // Resolve identities once and use the same result for both cards.
   try {
-    // Permanent, read-only case log: no reviewer ping and no components.
-    const forum = await client.channels.fetch(String(casesForumChannelId()));
-    // Resolve the filing investigator's Discord id so the log contains a
-    // real mention rather than a plain username.
     const identity = await resolveInvestigatorIdentity(client, kase, investigatorDiscordId, kase.investigatorRobloxUsername);
     const officerIdentity = await resolveOfficerIdentity(client, kase);
     investigatorDiscordId = identity.discordId || investigatorDiscordId;
-    const resolvedCase = { ...kase,
+    caseForCards = {
+      ...kase,
       investigatorDiscordId: investigatorDiscordId || null,
       investigatorRobloxUsername: identity.robloxUsername || kase.investigatorRobloxUsername,
       investigatorRobloxId: identity.robloxId || kase.investigatorRobloxId,
@@ -570,11 +569,16 @@ const postCaseCard = async (client, kase, extra) => {
       robloxUsername: officerIdentity.robloxUsername || kase.robloxUsername,
       robloxUserId: officerIdentity.robloxId || kase.robloxUserId,
     };
-    caseForCards = resolvedCase;
-    const forumExtra = { ...extra, investigatorDiscordId };
-    const embed = caseCard(resolvedCase, forumExtra);
+  } catch (err) {
+    console.warn(`[IA] case identity enrichment failed for ${kase.caseRef}: ${err.message}`);
+  }
+
+  // Permanent, read-only case log: no reviewer ping and no components.
+  try {
+    const forum = await client.channels.fetch(String(casesForumChannelId()));
+    const embed = caseCard(caseForCards, { ...extra, investigatorDiscordId });
     const ref = String(kase.caseRef || 'New').replace(/^#?/, '#');
-    const title = `Case ${ref} - ${trim(kase.robloxUsername || 'Unknown officer', 70)}`;
+    const title = `Case ${ref} - ${trim(caseForCards.robloxUsername || 'Unknown officer', 70)}`;
     const caseUrl = safeUrl(kase.caseLink || kase.docUrl);
     const thread = await forum.threads.create({
       name: title.slice(0, 100),
@@ -592,21 +596,68 @@ const postCaseCard = async (client, kase, extra) => {
     console.error(`[IA] could not create read-only case forum log in ${casesForumChannelId()}: ${err.message}`);
   }
 
-  // Actionable review card lives in the separate IA review channel.
+  // This is the actionable queue entry. Its success is tracked separately from
+  // the forum thread, so a forum-only post can never be reported as submitted.
   const reviewChannelId = casesChannelId();
   const reviewMessageId = await buildAndPost(
     client,
     reviewChannelId,
     () => ({ embed: caseReviewCard(caseForCards, { ...extra, investigatorDiscordId }), components: reviewButtons('case', kase.id) }),
     'case review',
-    { ping: true, users: [investigatorDiscordId, kase.officerDiscordId].filter(Boolean) },
+    { ping: true, users: [investigatorDiscordId, caseForCards.officerDiscordId].filter(Boolean) },
   );
   if (!reviewMessageId) {
-    console.error(`[IA] case review card could not be posted to ${reviewChannelId} for ${kase.caseRef}`);
+    console.error(`[IA] case review card could not be posted to ${reviewChannelId} for ${kase.caseRef}; forum thread: ${forumThreadId || 'not created'}`);
   }
-  // cardMessageId is the forum thread id; notices link to this log.
-  return forumThreadId;
+  return { forumThreadId, reviewMessageId };
 };
+
+// Reconcile recent pending cases against the live review queue. This repairs
+// forum-only cases left by a partial post, without making duplicate threads.
+async function repairPendingCaseReviewCards(client) {
+  if (!client) return { checked: 0, posted: 0 };
+  const prisma = require('./db');
+  const channelId = casesChannelId();
+  try {
+    const channel = await client.channels.fetch(String(channelId));
+    if (!channel || !channel.isTextBased()) throw new Error('Review channel is not text-based');
+    const messages = await channel.messages.fetch({ limit: 100 });
+    const seen = new Set();
+    for (const message of messages.values()) {
+      const title = message.embeds?.[0]?.title || '';
+      const match = title.match(/^Case #(.+)$/i);
+      if (match) seen.add(String(match[1]).trim());
+    }
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const pending = await prisma.case.findMany({
+      where: { status: 'PENDING', createdAt: { gte: since } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    let posted = 0;
+    for (const kase of pending) {
+      const ref = String(kase.caseRef || '').replace(/^#/, '');
+      if (!ref || seen.has(ref)) continue;
+      const reviewMessageId = await buildAndPost(
+        client,
+        channelId,
+        () => ({ embed: caseReviewCard(kase), components: reviewButtons('case', kase.id) }),
+        'recovered case review',
+        { ping: true, users: [kase.investigatorDiscordId, kase.officerDiscordId].filter(Boolean) },
+      );
+      if (reviewMessageId) {
+        seen.add(ref);
+        posted += 1;
+        console.log(`[IA] recovered missing review card for case ${ref} in ${channelId} (${reviewMessageId})`);
+      }
+    }
+    console.log(`[IA] pending review reconciliation · checked ${pending.length}, reposted ${posted}`);
+    return { checked: pending.length, posted };
+  } catch (err) {
+    console.error(`[IA] pending review reconciliation failed for channel ${channelId}: ${err.message}`);
+    return { checked: 0, posted: 0, error: err.message };
+  }
+}
 
 /**
  * A link discord.js will actually accept, or null.
@@ -710,7 +761,7 @@ async function finaliseCard(client, channelId, messageId, embed, caseRecord = nu
 
 module.exports = { caseReviewCard,
   caseCard, ticketCard, punishmentLines,
-  postCaseCard, postTicketCard, postCard, finaliseCard, reviewButtons, applyCaseStatusTag,
+  postCaseCard, repairPendingCaseReviewCards, postTicketCard, postCard, finaliseCard, reviewButtons, applyCaseStatusTag,
   casesChannelId, casesForumChannelId, ticketsChannelId, reviewerRoleId, reviewerPing,
 };
 
