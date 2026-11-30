@@ -718,11 +718,30 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
           const officerMember = await findDiscordMemberByRobloxUsername(client, officerRoblox.username);
           officerDiscordId = officerMember?.id || null;
         }
+        // If the server nickname search misses a member, use RoVer's reverse
+        // link only when it uniquely matches the Discord username printed on
+        // the forum card (or returns a single linked Discord account).
+        if (!investigatorDiscordId && investigatorRoblox.id) {
+          const linked = await require('./roblox').getDiscordFromRoblox(investigatorRoblox.id).catch(err => {
+            console.warn('[IA] RoVer investigator lookup failed for case #' + ref + ': ' + err.message);
+            return [];
+          });
+          const named = linked.find(item =>
+            investigatorDiscordUsername
+            && String(item.username || '').toLowerCase() === investigatorDiscordUsername.toLowerCase()
+          );
+          if (named || linked.length === 1) investigatorDiscordId = (named || linked[0]).discordId;
+        }
         let investigatorUser = investigatorDiscordId
           ? await prisma.user.findUnique({ where: { discordId: String(investigatorDiscordId) } }).catch(() => null)
           : null;
         if (!investigatorUser && investigatorRoblox.id) {
           investigatorUser = await prisma.user.findFirst({ where: { robloxId: String(investigatorRoblox.id) } }).catch(() => null);
+        }
+        if (!investigatorUser && investigatorRoblox.username) {
+          investigatorUser = await prisma.user.findFirst({
+            where: { robloxUsername: { equals: investigatorRoblox.username, mode: 'insensitive' } },
+          }).catch(() => null);
         }
         // The investigator may be a valid IA Discord member who has never
         // signed into the website. Create a least-privilege identity row so
