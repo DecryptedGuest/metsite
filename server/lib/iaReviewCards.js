@@ -628,12 +628,25 @@ async function repairPendingCaseReviewCards(client) {
       const match = title.match(/^Case #(.+)$/i);
       if (match) seen.add(String(match[1]).trim());
     }
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const pending = await prisma.case.findMany({
-      where: { status: 'PENDING', createdAt: { gte: since } },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    // Explicitly include the three reported cases even if their creation time
+    // falls outside the normal recent-case reconciliation window.
+    const [recentPending, requestedCases] = await Promise.all([
+      prisma.case.findMany({
+        where: { status: 'PENDING', createdAt: { gte: since } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.case.findMany({
+        where: { caseRef: { in: ['786', '#786', '787', '#787', '788', '#788'] } },
+      }),
+    ]);
+    const pendingById = new Map();
+    for (const kase of [...recentPending, ...requestedCases]) {
+      if (String(kase.status || '').toUpperCase() === 'PENDING') pendingById.set(kase.id, kase);
+    }
+    const pending = [...pendingById.values()];
+    console.log(`[IA] pending review reconciliation · candidate cases: ${pending.map(k => k.caseRef).join(', ') || 'none'}`);
     let posted = 0;
     for (const kase of pending) {
       const ref = String(kase.caseRef || '').replace(/^#/, '');
