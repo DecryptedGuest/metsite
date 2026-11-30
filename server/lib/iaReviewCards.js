@@ -429,6 +429,15 @@ async function findDiscordMemberByRobloxUsername(client, username) {
         return direct || nicknameUsernameCandidates(member).some(value => value.toLowerCase() === wanted);
       });
       if (exact) return exact;
+      // Search can return only a limited subset. Fall back to a full exact scan
+      // of the two known guilds so valid role-prefixed nicknames are not missed.
+      const allMembers = await guild.members.fetch();
+      const fullMatch = allMembers.find(member => {
+        const direct = [member.user?.username, member.user?.globalName, member.nickname, member.displayName]
+          .some(value => String(value || '').trim().toLowerCase() === wanted);
+        return direct || nicknameUsernameCandidates(member).some(value => value.toLowerCase() === wanted);
+      });
+      if (fullMatch) return fullMatch;
     } catch (_) {}
   }
   return null;
@@ -448,6 +457,11 @@ async function findDiscordMemberByDiscordUsername(client, username) {
         String(member.user?.username || '').toLowerCase() === wanted
       );
       if (exact) return exact;
+      const allMembers = await guild.members.fetch();
+      const fullMatch = allMembers.find(member =>
+        String(member.user?.username || '').toLowerCase() === wanted
+      );
+      if (fullMatch) return fullMatch;
     } catch (_) {}
   }
   return null;
@@ -742,6 +756,12 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
           investigatorUser = await prisma.user.findFirst({
             where: { robloxUsername: { equals: investigatorRoblox.username, mode: 'insensitive' } },
           }).catch(() => null);
+        }
+        if (!investigatorUser && investigatorDiscordUsername) {
+          investigatorUser = await prisma.user.findFirst({
+            where: { discordUsername: { equals: investigatorDiscordUsername, mode: 'insensitive' } },
+          }).catch(() => null);
+          if (investigatorUser) investigatorDiscordId = investigatorUser.discordId;
         }
         // The investigator may be a valid IA Discord member who has never
         // signed into the website. Create a least-privilege identity row so
