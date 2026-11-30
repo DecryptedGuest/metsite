@@ -641,16 +641,16 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
     for (const requested of requestedRefs) {
       const ref = String(requested).replace(/^#/, '');
       const thread = threads.find(item => {
-        const match = String(item.name || '').match(/\\bCase\\s+#?(\\d+)\\b/i);
+        const match = String(item.name || '').match(/\bCase\s+#?(\d+)\b/i);
         return match && match[1] === ref;
       });
       if (!thread) {
-        console.warn(`[IA] cannot recover case #${ref}: forum thread was not found in active/recent archived threads`);
+        console.warn('[IA] cannot recover case #' + ref + ': forum thread was not found in active/recent archived threads');
         continue;
       }
 
       let kase = await prisma.case.findFirst({
-        where: { caseRef: { in: [`#${ref}`, ref] } },
+        where: { caseRef: { in: ['#' + ref, ref] } },
       }).catch(() => null);
 
       if (!kase) {
@@ -658,7 +658,7 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
           forum.availableTags?.find(tag => String(tag.id) === String(id))?.name || ''
         ).map(name => name.toLowerCase());
         if (tagNames.some(name => ['approved', 'denied', 'expired', 'overruled'].includes(name))) {
-          console.warn(`[IA] case #${ref} is already marked decided in the forum; not recreating a pending review`);
+          console.warn('[IA] case #' + ref + ' is already marked decided in the forum; not recreating a pending review');
           continue;
         }
 
@@ -671,15 +671,15 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         const reason = trim(getField('Reason'), 1000);
         const notes = trim(getField('Notes'), 1000) || 'N/A';
         const extractRoblox = value => {
-          const linked = String(value || '').match(/\\[\\*\\*([^*]+)\\*\\*\\]\\(https?:\\/\\/www\\.roblox\\.com\\/users\\/(\\d+)\\/profile\\)/i);
+          const linked = String(value || '').match(/\[\*\*([^*]+)\*\*\]\(https?:\/\/www\.roblox\.com\/users\/(\d+)\/profile\)/i);
           if (linked) return { username: linked[1].trim(), id: linked[2] };
-          const plain = String(value || '').match(/Roblox:\\s*(?:\\*\\*)?([A-Za-z0-9_]{3,20})/i);
+          const plain = String(value || '').match(/Roblox:\s*(?:\*\*)?([A-Za-z0-9_]{3,20})/i);
           return plain ? { username: plain[1], id: null } : { username: null, id: null };
         };
         const officerRoblox = extractRoblox(officerText);
         const investigatorRoblox = extractRoblox(investigatorText);
-        const officerDiscordId = String(officerText).match(/<@!?(\\d{17,20})>/)?.[1] || null;
-        let investigatorDiscordId = String(investigatorText).match(/<@!?(\\d{17,20})>/)?.[1] || null;
+        const officerDiscordId = String(officerText).match(/<@!?(\d{17,20})>/)?.[1] || null;
+        let investigatorDiscordId = String(investigatorText).match(/<@!?(\d{17,20})>/)?.[1] || null;
         if (!investigatorDiscordId && investigatorRoblox.username) {
           const member = await findDiscordMemberByRobloxUsername(client, investigatorRoblox.username);
           investigatorDiscordId = member?.id || null;
@@ -691,27 +691,26 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
           investigatorUser = await prisma.user.findFirst({ where: { robloxId: String(investigatorRoblox.id) } }).catch(() => null);
         }
         if (!investigatorUser) {
-          console.warn(`[IA] cannot restore case #${ref}: investigator could not be matched to a site account`);
+          console.warn('[IA] cannot restore case #' + ref + ': investigator could not be matched to a site account');
           continue;
         }
 
-        const actionLines = [...String(punishmentText).matchAll(/›\\s*\\*\\*(.+?)\\*\\*/g)].map(match => match[1].trim());
+        const actionLines = [...String(punishmentText).matchAll(/›\s*\*\*(.+?)\*\*/g)].map(match => match[1].trim());
         const actions = actionLines.map(name => {
-          const line = String(punishmentText).split('\\n').find(item => item.includes(`**${name}**`)) || '';
-          const duration = line.match(/·\\s*\\*\\*(\\d+)\\*\\*\\s*days?/i);
-          const code = line.match(/·\\s*`([^`]+)`/);
-          return { action: name, durationDays: duration ? Number(duration[1]) : null, ...(code ? { code: code[1] } : {}) };
+          const line = String(punishmentText).split('\n').find(item => item.includes('**' + name + '**')) || '';
+          const duration = line.match(/·\s*\*\*(\d+)\*\*\s*days?/i);
+          return { action: name, durationDays: duration ? Number(duration[1]) : null };
         });
         if (!officerRoblox.username || !investigatorRoblox.username || !actions.length || !reason) {
-          console.warn(`[IA] cannot restore case #${ref}: forum card is missing required identity, punishment, or reason data`);
+          console.warn('[IA] cannot restore case #' + ref + ': forum card is missing required identity, punishment, or reason data');
           continue;
         }
 
-        const caseLink = /^https?:\\/\\//i.test(String(starter.content || '').trim()) ? String(starter.content).trim() : null;
+        const caseLink = /^https?:\/\//i.test(String(starter.content || '').trim()) ? String(starter.content).trim() : null;
         try {
           kase = await prisma.case.create({
             data: {
-              caseRef: `#${ref}`,
+              caseRef: '#' + ref,
               userId: investigatorUser.id,
               officerDiscordId,
               robloxUserId: officerRoblox.id,
@@ -724,7 +723,7 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
               investigatorRobloxId: investigatorRoblox.id,
               investigatorRobloxUsername: investigatorRoblox.username,
               investigatorDiscordUsername: investigatorUser.discordUsername,
-              investigatorRank: (String(investigatorText).match(/IA Rank:\\s*\\*\\*(.+?)\\*\\*/) || [])[1] || null,
+              investigatorRank: (String(investigatorText).match(/IA Rank:\s*\*\*(.+?)\*\*/) || [])[1] || null,
               cardMessageId: thread.id,
               status: 'PENDING',
               createdAt: thread.createdAt || new Date(),
@@ -732,11 +731,11 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
           });
           await prisma.caseAction.create({
             data: { caseId: kase.id, actionType: 'CREATED', performedBy: investigatorUser.id, notes: 'Restored from existing IA case forum thread after missing database record was detected' },
-          }).catch(err => console.warn(`[IA] restored case #${ref} audit entry failed: ${err.message}`));
+          }).catch(err => console.warn('[IA] restored case #' + ref + ' audit entry failed: ' + err.message));
           restored += 1;
-          console.log(`[IA] restored missing database record for case #${ref} from forum thread ${thread.id}`);
+          console.log('[IA] restored missing database record for case #' + ref + ' from forum thread ' + thread.id);
         } catch (err) {
-          console.error(`[IA] could not restore case #${ref} from forum thread: ${err.message}`);
+          console.error('[IA] could not restore case #' + ref + ' from forum thread: ' + err.message);
           continue;
         }
       } else if (String(kase.status || '').toUpperCase() !== 'PENDING') {
@@ -756,14 +755,14 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         if (reviewMessageId) {
           alreadyPosted.add(ref);
           posted += 1;
-          console.log(`[IA] posted recovered case #${ref} to review channel ${casesChannelId()} (${reviewMessageId})`);
+          console.log('[IA] posted recovered case #' + ref + ' to review channel ' + casesChannelId() + ' (' + reviewMessageId + ')');
         }
       }
     }
-    console.log(`[IA] forum-only case recovery · restored ${restored} database records, posted ${posted} review cards`);
+    console.log('[IA] forum-only case recovery · restored ' + restored + ' database records, posted ' + posted + ' review cards');
     return { restored, posted };
   } catch (err) {
-    console.error(`[IA] forum-only case recovery failed: ${err.message}`);
+    console.error('[IA] forum-only case recovery failed: ' + err.message);
     return { restored: 0, posted: 0, error: err.message };
   }
 }
