@@ -185,7 +185,7 @@ function canDecideCase(auth, kase) {
     return { allowed: false, reason: 'This case carries a Termination or Blacklist · only Assistant Director and above can decide it.' };
   }
   if (!auth.linked) {
-    return { allowed: false, reason: 'Log into the MET Dashboard once first · a decision is recorded against your account, and you do not have one yet.' };
+    return { allowed: false, reason: 'You must log in to the MET Dashboard for decisions to be recorded against your account. Open it here: https://slrmet.com' };
   }
   return { allowed: true, reason: null };
 }
@@ -206,7 +206,7 @@ function canRequestChanges(auth, kase) {
     return { allowed: false, reason: 'Requesting changes is for Supervisor and above.' };
   }
   if (!auth.linked) {
-    return { allowed: false, reason: 'Log into the MET Dashboard once first · the request is recorded against your account.' };
+    return { allowed: false, reason: 'You must log in to the MET Dashboard for case review actions to be recorded against your account. Open it here: https://slrmet.com' };
   }
   return { allowed: true, reason: null };
 }
@@ -223,7 +223,7 @@ function canReviewTicket(auth, ticket) {
     return { allowed: false, reason: 'Reviewing tickets is for Supervisor and above.' };
   }
   if (!auth.linked) {
-    return { allowed: false, reason: 'Log into the MET Dashboard once first · the review is recorded against your account.' };
+    return { allowed: false, reason: 'You must log in to the MET Dashboard for ticket review decisions to be recorded against your account. Open it here: https://slrmet.com' };
   }
   return { allowed: true, reason: null };
 }
@@ -239,7 +239,7 @@ function canAppeal(auth, kase) {
   const verdict = canAppealCase(auth.user, kase);
   if (!verdict.allowed) return verdict;
   if (!auth.linked) {
-    return { allowed: false, reason: 'Log into the MET Dashboard once first · an appeal is recorded against your account.' };
+    return { allowed: false, reason: 'You must log in to the MET Dashboard for appeals to be recorded against your account. Open it here: https://slrmet.com' };
   }
   return { allowed: true, reason: null };
 }
