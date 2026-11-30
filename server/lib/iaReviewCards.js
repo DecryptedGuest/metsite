@@ -678,11 +678,16 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         };
         const officerRoblox = extractRoblox(officerText);
         const investigatorRoblox = extractRoblox(investigatorText);
-        const officerDiscordId = String(officerText).match(/<@!?(\d{17,20})>/)?.[1] || null;
+        let officerDiscordId = String(officerText).match(/<@!?(\d{17,20})>/)?.[1] || null;
         let investigatorDiscordId = String(investigatorText).match(/<@!?(\d{17,20})>/)?.[1] || null;
+        let investigatorMember = null;
         if (!investigatorDiscordId && investigatorRoblox.username) {
-          const member = await findDiscordMemberByRobloxUsername(client, investigatorRoblox.username);
-          investigatorDiscordId = member?.id || null;
+          investigatorMember = await findDiscordMemberByRobloxUsername(client, investigatorRoblox.username);
+          investigatorDiscordId = investigatorMember?.id || null;
+        }
+        if (!officerDiscordId && officerRoblox.username) {
+          const officerMember = await findDiscordMemberByRobloxUsername(client, officerRoblox.username);
+          officerDiscordId = officerMember?.id || null;
         }
         let investigatorUser = investigatorDiscordId
           ? await prisma.user.findUnique({ where: { discordId: String(investigatorDiscordId) } }).catch(() => null)
@@ -690,8 +695,30 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         if (!investigatorUser && investigatorRoblox.id) {
           investigatorUser = await prisma.user.findFirst({ where: { robloxId: String(investigatorRoblox.id) } }).catch(() => null);
         }
+        // The investigator may be a valid IA Discord member who has never
+        // signed into the website. Create a least-privilege identity row so
+        // the recovered case has a real submitter FK and review buttons work.
+        if (!investigatorUser && investigatorDiscordId) {
+          const discordUser = investigatorMember?.user
+            || await client.users.fetch(String(investigatorDiscordId)).catch(() => null);
+          if (discordUser?.username) {
+            investigatorUser = await prisma.user.create({
+              data: {
+                discordId: String(investigatorDiscordId),
+                discordUsername: discordUser.username,
+                displayName: investigatorMember?.displayName || discordUser.globalName || discordUser.username,
+                robloxId: investigatorRoblox.id ? String(investigatorRoblox.id) : null,
+                robloxUsername: investigatorRoblox.username,
+                role: 'NONE',
+              },
+            }).catch(err => {
+              console.warn('[IA] could not create least-privilege investigator identity for case #' + ref + ': ' + err.message);
+              return null;
+            });
+          }
+        }
         if (!investigatorUser) {
-          console.warn('[IA] cannot restore case #' + ref + ': investigator could not be matched to a site account');
+          console.warn('[IA] cannot restore case #' + ref + ': investigator Discord identity could not be resolved');
           continue;
         }
 
