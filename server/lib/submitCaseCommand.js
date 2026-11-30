@@ -452,8 +452,13 @@ async function handleFormSubmit(interaction, ownerId, robloxId, indexes) {
   try {
     const filer = interaction.member || interaction.user;
     const avatar = await roblox.getRobloxAvatarHeadshot(robloxId).catch(() => null);
-    messageId = await cards.postCaseCard(interaction.client, created, { filer, subjectAvatar: avatar });
+    const posted = await cards.postCaseCard(interaction.client, created, { filer, subjectAvatar: avatar });
+    messageId = posted?.forumThreadId || null;
     if (messageId) await prisma.case.update({ where: { id: created.id }, data: { cardMessageId: messageId } }).catch(() => {});
+    if (!posted?.reviewMessageId) {
+      loading.stop();
+      return interaction.editReply(`${e('met_warn')} Case **${created.caseRef}** was recorded and its forum file was created, but the review-channel post failed. The bot will retry automatically; it has not been marked as submitted for review.`);
+    }
   } catch (err) {
     console.warn('[IA] case review card not posted:', err.message);
   }
