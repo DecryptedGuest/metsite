@@ -434,6 +434,25 @@ async function findDiscordMemberByRobloxUsername(client, username) {
   return null;
 }
 
+async function findDiscordMemberByDiscordUsername(client, username) {
+  if (!username) return null;
+  const wanted = String(username).trim().replace(/^@+/, '').toLowerCase();
+  for (const guild of await fetchIdentityGuilds(client)) {
+    try {
+      const cached = [...guild.members.cache.values()].find(member =>
+        String(member.user?.username || '').toLowerCase() === wanted
+      );
+      if (cached) return cached;
+      const matches = await guild.members.search({ query: username, limit: 25 });
+      const exact = matches.find(member =>
+        String(member.user?.username || '').toLowerCase() === wanted
+      );
+      if (exact) return exact;
+    } catch (_) {}
+  }
+  return null;
+}
+
 async function resolveRobloxUsernameFromMember(member, roblox) {
   for (const candidate of nicknameUsernameCandidates(member).reverse()) {
     try {
@@ -680,10 +699,20 @@ async function repairForumOnlyCases(client, requestedRefs = ['786', '787', '788'
         const investigatorRoblox = extractRoblox(investigatorText);
         let officerDiscordId = String(officerText).match(/<@!?(\d{17,20})>/)?.[1] || null;
         let investigatorDiscordId = String(investigatorText).match(/<@!?(\d{17,20})>/)?.[1] || null;
+        const officerDiscordUsername = (String(officerText).match(/Discord:\s*@?([A-Za-z0-9_.]{2,32})/i) || [])[1] || null;
+        const investigatorDiscordUsername = (String(investigatorText).match(/Discord:\s*@?([A-Za-z0-9_.]{2,32})/i) || [])[1] || null;
         let investigatorMember = null;
+        if (!investigatorDiscordId && investigatorDiscordUsername) {
+          investigatorMember = await findDiscordMemberByDiscordUsername(client, investigatorDiscordUsername);
+          investigatorDiscordId = investigatorMember?.id || null;
+        }
         if (!investigatorDiscordId && investigatorRoblox.username) {
           investigatorMember = await findDiscordMemberByRobloxUsername(client, investigatorRoblox.username);
           investigatorDiscordId = investigatorMember?.id || null;
+        }
+        if (!officerDiscordId && officerDiscordUsername) {
+          const officerMember = await findDiscordMemberByDiscordUsername(client, officerDiscordUsername);
+          officerDiscordId = officerMember?.id || null;
         }
         if (!officerDiscordId && officerRoblox.username) {
           const officerMember = await findDiscordMemberByRobloxUsername(client, officerRoblox.username);
