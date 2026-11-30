@@ -87,6 +87,10 @@ async function onReady() {
   // Keep the IA quota leaderboard in sync with the live quota sheet.
   try { require('./iaQuotaBoard').start(client); }
   catch (e) { console.warn('[IA Quota Board] worker not started:', e.message); }
+  // Recover pending cases whose forum thread exists but review-queue card did not.
+  try {
+    await require('./iaReviewCards').repairPendingCaseReviewCards(client);
+  } catch (e) { console.warn('[IA] pending review reconciliation not started:', e.message); }
 
   // Which configured servers the bot can actually SEE. A card that cannot be
   // posted, a command that will not register and a suggestions channel that
