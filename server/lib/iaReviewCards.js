@@ -631,22 +631,37 @@ async function repairPendingCaseReviewCards(client) {
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     // Explicitly include the three reported cases even if their creation time
     // falls outside the normal recent-case reconciliation window.
-    const [recentPending, requestedCases] = await Promise.all([
+    const [recentCases, requestedCases] = await Promise.all([
       prisma.case.findMany({
-        where: { status: 'PENDING', createdAt: { gte: since } },
+        where: { createdAt: { gte: since } },
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),
       prisma.case.findMany({
-        where: { caseRef: { in: ['786', '#786', '787', '#787', '788', '#788'] } },
+        where: {
+          OR: [
+            { caseRef: { contains: '786' } },
+            { caseRef: { contains: '787' } },
+            { caseRef: { contains: '788' } },
+          ],
+        },
       }),
     ]);
+    const normaliseRef = value => {
+      const match = String(value || '').match(/(786|787|788)$/);
+      return match ? match[1] : null;
+    };
     const pendingById = new Map();
-    for (const kase of [...recentPending, ...requestedCases]) {
-      if (String(kase.status || '').toUpperCase() === 'PENDING') pendingById.set(kase.id, kase);
+    for (const kase of [...recentCases, ...requestedCases]) {
+      const ref = normaliseRef(kase.caseRef);
+      const explicitlyRequested = !!ref;
+      if (String(kase.status || '').toUpperCase() === 'PENDING'
+        && (explicitlyRequested || new Date(kase.createdAt) >= since)) {
+        pendingById.set(kase.id, kase);
+      }
     }
     const pending = [...pendingById.values()];
-    console.log(`[IA] pending review reconciliation · candidate cases: ${pending.map(k => k.caseRef).join(', ') || 'none'}`);
+    console.log(`[IA] pending review reconciliation · recent cases ${recentCases.length}; requested matches ${requestedCases.map(k => `${k.caseRef} [${k.status}]`).join(', ') || 'none'}; pending candidates: ${pending.map(k => k.caseRef).join(', ') || 'none'}`);
     let posted = 0;
     for (const kase of pending) {
       const ref = String(kase.caseRef || '').replace(/^#/, '');
