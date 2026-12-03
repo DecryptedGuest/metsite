@@ -135,6 +135,10 @@ function openDmAction(action, discordId, username) {
   document.getElementById('dm-action-title').innerHTML = `<i class="ti ti-gavel" style="font-size:18px;"></i> ${titles[action]}`;
   document.getElementById('dm-action-desc').innerHTML = descs[action];
   document.getElementById('dm-duration-group').style.display = action === 'TIMEOUT' ? '' : 'none';
+  const loopWrap = document.getElementById('dm-loop-test-wrap');
+  if (loopWrap) loopWrap.style.display = action === 'TIMEOUT' ? 'flex' : 'none';
+  const loopCheck = document.getElementById('dm-loop-test');
+  if (loopCheck) loopCheck.checked = false;
   document.getElementById('dm-reason').value = '';
   const btn = document.getElementById('dm-action-confirm');
   btn.className = action === 'UNBAN' ? 'btn btn-success' : 'btn btn-danger';
@@ -162,6 +166,7 @@ async function confirmDmAction() {
       return;
     }
     body.durationMinutes = days * 24 * 60;
+    body.loopTest = !!document.getElementById('dm-loop-test')?.checked;
   }
 
   try {
