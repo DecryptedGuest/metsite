@@ -33,6 +33,7 @@ window.changeDmGuild = function (id) {
   const box = document.getElementById('dm-results');
   if (box) box.innerHTML = '';
   loadDiscordBans();
+  loadDiscordAuditLog();
 };
 
 function escapeHtmlDM(s) {
@@ -98,25 +99,45 @@ async function loadDiscordBans() {
   }
 }
 
-// ── Moderation log ────────────────────────────────────────────────────
-const DM_ACTION_LABEL = { BAN: 'Ban', UNBAN: 'Unban', KICK: 'Kick', TIMEOUT: 'Timeout', UNTIMEOUT: 'Untimeout' };
-async function loadDiscordModLog() {
-  const tbody = document.getElementById('dm-log-tbody');
+// ── Native Discord server audit log ────────────────────────────────
+function updateDmAuditDays(value) {
+  const n = Math.max(1, Math.min(45, Number(value) || 45));
+  const label = document.getElementById('dm-audit-days-label');
+  if (label) label.textContent = n + (n === 1 ? ' day' : ' days');
+}
+window.updateDmAuditDays = updateDmAuditDays;
+
+function auditActionLabel(action) {
+  return String(action || 'Unknown').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+}
+
+async function loadDiscordAuditLog() {
+  const tbody = document.getElementById('dm-audit-tbody');
+  const status = document.getElementById('dm-audit-status');
+  const days = Math.max(1, Math.min(45, Number(document.getElementById('dm-audit-days')?.value) || 45));
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="5" class="table-loading"><div class="spinner"></div><div style="margin-top:8px;">Loading Discord audit log…</div></td></tr>';
+  if (status) status.textContent = 'Fetching all audit-log pages from the selected ' + days + '-day period. Large histories may take a little while.';
   try {
-    const log = await api('/api/admin/discord/moderation-log');
-    tbody.innerHTML = log.length
-      ? log.map(l => `<tr>
-          <td>${DM_ACTION_LABEL[l.action] || l.action}${l.durationMinutes ? ` (${l.durationMinutes}m)` : ''}</td>
-          <td>${escapeHtmlDM(l.targetUsername || l.targetDiscordId)}</td>
-          <td>${escapeHtmlDM(l.reason || '·')}</td>
-          <td>${escapeHtmlDM(l.performedBy)}</td>
-          <td>${formatDateTime(l.createdAt)}</td>
-        </tr>`).join('')
-      : (window.metEmpty
-          ? `<tr><td colspan="5">${window.metEmpty({ icon: 'ti-clipboard-list', title: 'No moderation actions yet', sub: 'Bans, kicks and timeouts you carry out will be logged here.' })}</td></tr>`
-          : `<tr><td colspan="5" class="table-empty"><div class="table-empty-text">No moderation actions yet.</div></td></tr>`);
+    const result = await api('/api/admin/discord/audit-log?days=' + days + dmGuildParam('&'));
+    const entries = result.entries || [];
+    tbody.innerHTML = entries.length
+      ? entries.map(entry => {
+          const target = entry.targetId ? escapeHtmlDM(entry.target) + '<div class="text-muted mono" style="font-size:10px;">' + escapeHtmlDM(entry.targetId) + '</div>' : escapeHtmlDM(entry.target || 'Unknown');
+          const moderator = entry.executorId ? escapeHtmlDM(entry.executor) + '<div class="text-muted mono" style="font-size:10px;">' + escapeHtmlDM(entry.executorId) + '</div>' : escapeHtmlDM(entry.executor || 'Unknown');
+          const detail = entry.changes && entry.changes.length
+            ? '<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--text-muted);font-size:10px;">Changes (' + entry.changes.length + ')</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;max-width:420px;">' + escapeHtmlDM(JSON.stringify(entry.changes, null, 2)) + '</pre></details>'
+            : '';
+          return '<tr><td>' + escapeHtmlDM(auditActionLabel(entry.action)) + '</td><td>' + target + '</td><td>' + escapeHtmlDM(entry.reason || '·') + detail + '</td><td>' + moderator + '</td><td>' + formatDateTime(entry.createdAt) + '</td></tr>';
+        }).join('')
+      : '<tr><td colspan="5" class="table-empty"><div class="table-empty-text">No Discord audit-log entries found in the selected period.</div></td></tr>';
+    if (status) {
+      const oldest = result.oldestAvailableAt ? formatDateTime(result.oldestAvailableAt) : 'none returned';
+      status.textContent = entries.length + ' entries loaded · requested ' + days + ' days · oldest returned entry: ' + oldest + '. Discord’s maximum retention is 45 days.';
+    }
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="5" class="table-empty"><div class="table-empty-text">${escapeHtmlDM(err.message)}</div></td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="5" class="table-empty"><div class="table-empty-text">' + escapeHtmlDM(err.message) + '</div></td></tr>';
+    if (status) status.textContent = 'Could not load the audit log. Check that the bot has View Audit Log permission in this server.';
   }
 }
 
@@ -176,7 +197,7 @@ async function confirmDmAction() {
     dmPending = null;
     searchDiscordMembers();
     loadDiscordBans();
-    loadDiscordModLog();
+    loadDiscordAuditLog();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -187,7 +208,7 @@ async function doDmUntimeout(discordId, username) {
     await api(`/api/admin/discord/timeout/${discordId}`, { method: 'DELETE', body: JSON.stringify({ username, guildId: dmGuildId || undefined }) });
     showToast(`Timeout removed for @${username}.`, 'success');
     searchDiscordMembers();
-    loadDiscordModLog();
+    loadDiscordAuditLog();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -200,6 +221,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btn) btn.addEventListener('click', async () => {
     await loadDiscordGuilds();
     loadDiscordBans();
-    loadDiscordModLog();
+    loadDiscordAuditLog();
   }, { once: true });
 });
