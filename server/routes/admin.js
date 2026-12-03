@@ -668,6 +668,21 @@ router.get('/discord/bans', async (req, res) => {
   }
 });
 
+// GET /api/admin/discord/audit-log?days=45&guildId=...
+// Reads Discord's native server audit log, including actions performed outside this site.
+router.get('/discord/audit-log', async (req, res) => {
+  try {
+    const days = Math.max(1, Math.min(45, parseInt(req.query.days, 10) || 45));
+    const { listGuildAuditLogs } = require('../lib/bot');
+    const result = await listGuildAuditLogs(days, guildFromRequest(req));
+    res.json(result);
+  } catch (err) {
+    const message = String(err.message || '');
+    const status = /Missing Permissions|50013/i.test(message) ? 403 : 500;
+    res.status(status).json({ error: status === 403 ? 'The bot needs the View Audit Log permission in this server.' : (err.message || 'Failed to load Discord audit log') });
+  }
+});
+
 // GET /api/admin/discord/moderation-log — recent actions taken via this tool.
 router.get('/discord/moderation-log', async (req, res) => {
   try {
