@@ -155,7 +155,14 @@ async function confirmDmAction() {
     TIMEOUT: ['/api/admin/discord/timeout', 'POST'],
   };
   const [path, method] = endpoints[action];
-  if (action === 'TIMEOUT') body.durationMinutes = Number(document.getElementById('dm-duration').value) || 60;
+  if (action === 'TIMEOUT') {
+    const days = Number(document.getElementById('dm-duration').value);
+    if (!Number.isInteger(days) || days < 1 || days > 28) {
+      showToast('Choose a whole number of days from 1 to 28.', 'error');
+      return;
+    }
+    body.durationMinutes = days * 24 * 60;
+  }
 
   try {
     await api(path, { method, body: JSON.stringify(body) });
