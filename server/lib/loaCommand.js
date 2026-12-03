@@ -119,7 +119,7 @@ function periodField(r) {
     name: `${e('met_calendar')} Leave period`,
     value: `${L.ts(r.startAt)} → ${L.ts(r.endAt)}\n`
          + `${e('met_hourglass')} ${L.humanDays(days)}`
-         + (L.isActive(r) ? ` · **${L.daysUntil(r.endAt)}** left to run` : ''),
+         + (L.isActive(r) ? ` · **${L.daysUntil(r.endAt)}** left` : ''),
     inline: false,
   };
 }
