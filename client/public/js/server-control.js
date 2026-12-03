@@ -54,6 +54,24 @@
     .sc-msg{border-bottom:1px solid var(--border,rgba(255,255,255,.08));padding:8px 0;display:flex;gap:8px;justify-content:space-between;}
     .sc-msg .who{font-weight:700;font-size:12px;} .sc-msg .body{font-size:13px;white-space:pre-wrap;word-break:break-word;}
     .sc-msg .t{font-size:10px;color:var(--text-muted);}
+    .sc-msg-main{min-width:0;flex:1;}
+    .sc-msg-embed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;max-width:560px;margin:7px 0 4px;padding:10px 12px;border:1px solid var(--border,rgba(255,255,255,.12));border-left:4px solid var(--sc-embed-color,#5865f2);border-radius:4px;background:rgba(0,0,0,.13);font-size:12px;overflow:hidden;}
+    .sc-msg-embed a{color:#00a8fc;text-decoration:none;}
+    .sc-msg-embed a:hover{text-decoration:underline;}
+    .sc-embed-author{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:7px;}
+    .sc-embed-author img{width:20px;height:20px;object-fit:cover;border-radius:50%;}
+    .sc-embed-title{font-weight:700;font-size:14px;margin:0 0 6px;}
+    .sc-embed-desc{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;}
+    .sc-embed-fields{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;margin-top:8px;}
+    .sc-embed-field{grid-column:span 12;min-width:0;}
+    .sc-embed-field.inline{grid-column:span 4;}
+    .sc-embed-field strong{display:block;margin-bottom:3px;}
+    .sc-embed-media{max-width:100%;max-height:260px;object-fit:contain;object-position:left;border-radius:3px;}
+    .sc-embed-thumb{width:76px;max-height:76px;object-fit:contain;}
+    .sc-embed-footer{display:flex;align-items:center;gap:6px;color:var(--text-muted);font-size:10px;margin-top:9px;}
+    .sc-embed-footer img{width:16px;height:16px;object-fit:cover;border-radius:50%;}
+    .sc-msg-attachment{display:block;max-width:min(100%,480px);margin-top:7px;}
+    .sc-msg-attachment img{max-width:100%;max-height:260px;object-fit:contain;border-radius:5px;}
     .sc-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,.14));font-size:12px;margin:3px;}
     .sc-chip button{background:none;border:none;color:#f04f5e;cursor:pointer;font-size:13px;line-height:1;}
     .sc-note{font-size:12px;color:var(--text-muted);margin:6px 0;}
@@ -301,14 +319,35 @@
       return `/guilds/${SC.guildId}/channels/${cid}/messages?${p.toString()}`;
     };
 
-    const renderRows = (messages) => messages.map(m => `<div class="sc-msg">
-      <div style="min-width:0;flex:1;">
-        <div class="who">${esc(m.authorTag)}${m.authorBot ? ' <span class="sc-note">[bot]</span>' : ''} <span class="t">${new Date(m.createdTimestamp).toLocaleString()}</span></div>
-        <div class="body">${esc(m.content) || '<span class="sc-note">(no text' + (m.embeds ? ', ' + m.embeds + ' embed(s)' : '') + (m.attachments.length ? ', ' + m.attachments.length + ' attachment(s)' : '') + ')</span>'}</div>
-        ${m.attachments.length ? '<div class="sc-note">' + m.attachments.map(a => a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.name || 'attachment') + '</a>' : esc(a.name || 'attachment')).join(' · ') + '</div>' : ''}
-      </div>
-      <button class="btn btn-ghost btn-sm" data-mid="${m.id}" title="Delete message"><i class="ti ti-trash" style="color:#f04f5e;"></i></button>
-    </div>`).join('');
+    const safeUrl = (value) => {
+      try { const u = new URL(String(value || '')); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch (e) { return ''; }
+    };
+    const renderEmbed = (e) => {
+      const color = Number.isInteger(e.color) ? '#' + e.color.toString(16).padStart(6, '0').slice(-6) : '#5865f2';
+      const author = e.author ? '<div class="sc-embed-author">' + (safeUrl(e.author.icon_url) ? '<img src="' + esc(safeUrl(e.author.icon_url)) + '" alt="">' : '') + (safeUrl(e.author.url) ? '<a href="' + esc(safeUrl(e.author.url)) + '" target="_blank" rel="noopener">' + esc(e.author.name || '') + '</a>' : esc(e.author.name || '')) + '</div>' : '';
+      const title = e.title ? '<div class="sc-embed-title">' + (safeUrl(e.url) ? '<a href="' + esc(safeUrl(e.url)) + '" target="_blank" rel="noopener">' + esc(e.title) + '</a>' : esc(e.title)) + '</div>' : '';
+      const desc = e.description ? '<div class="sc-embed-desc">' + esc(e.description) + '</div>' : '';
+      const fields = Array.isArray(e.fields) && e.fields.length ? '<div class="sc-embed-fields">' + e.fields.map(f => '<div class="sc-embed-field' + (f.inline ? ' inline' : '') + '"><strong>' + esc(f.name || '') + '</strong><div class="sc-embed-desc">' + esc(f.value || '') + '</div></div>').join('') + '</div>' : '';
+      const thumb = e.thumbnail && safeUrl(e.thumbnail.url) ? '<img class="sc-embed-thumb" src="' + esc(safeUrl(e.thumbnail.url)) + '" alt="">' : '';
+      const image = e.image && safeUrl(e.image.url) ? '<img class="sc-embed-media" src="' + esc(safeUrl(e.image.url)) + '" alt="">' : '';
+      const video = e.video && safeUrl(e.video.url) ? '<a href="' + esc(safeUrl(e.video.url)) + '" target="_blank" rel="noopener">Open embedded video</a>' : '';
+      const footer = e.footer ? '<div class="sc-embed-footer">' + (safeUrl(e.footer.icon_url) ? '<img src="' + esc(safeUrl(e.footer.icon_url)) + '" alt="">' : '') + esc(e.footer.text || '') + (e.timestamp ? ' · ' + esc(new Date(e.timestamp).toLocaleString()) : '') + '</div>' : (e.timestamp ? '<div class="sc-embed-footer">' + esc(new Date(e.timestamp).toLocaleString()) + '</div>' : '');
+      return '<div class="sc-msg-embed" style="--sc-embed-color:' + color + '"><div>' + author + title + desc + fields + video + footer + '</div>' + thumb + image + '</div>';
+    };
+    const renderRows = (messages) => messages.map(m => {
+      const embeds = Array.isArray(m.embeds) ? m.embeds : [];
+      const attachments = Array.isArray(m.attachments) ? m.attachments : [];
+      const body = m.content ? '<div class="body">' + esc(m.content) + '</div>' : '';
+      const embedHtml = embeds.map(renderEmbed).join('');
+      const attachmentHtml = attachments.map(a => {
+        const url = safeUrl(a.url);
+        if (!url) return '';
+        const image = String(a.contentType || '').startsWith('image/') ? '<a class="sc-msg-attachment" href="' + esc(url) + '" target="_blank" rel="noopener"><img src="' + esc(url) + '" alt="' + esc(a.name || 'attachment') + '"></a>' : '';
+        return image || '<div class="sc-note"><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(a.name || 'attachment') + '</a></div>';
+      }).join('');
+      const empty = !m.content && !embeds.length && !attachments.length ? '<span class="sc-note">(no text)</span>' : '';
+      return '<div class="sc-msg"><div class="sc-msg-main"><div class="who">' + esc(m.authorTag) + (m.authorBot ? ' <span class="sc-note">[bot]</span>' : '') + ' <span class="t">' + esc(new Date(m.createdTimestamp).toLocaleString()) + (m.editedTimestamp ? ' (edited)' : '') + '</span></div>' + body + embedHtml + attachmentHtml + empty + '</div><button class="btn btn-ghost btn-sm" data-mid="' + esc(m.id) + '" title="Delete message"><i class="ti ti-trash" style="color:#f04f5e;"></i></button></div>';
+    }).join('');
 
     const renderFooter = () => {
       const foot = document.getElementById('sc-msg-foot');
