@@ -853,8 +853,8 @@
         </div>
         <div style="padding:1.1rem 1.3rem;display:flex;flex-direction:column;gap:0.9rem;">
           <p style="font-size:11px;color:var(--text-muted);margin:0;line-height:1.6;">
-            Search by Discord username, nickname, or paste a Discord user ID directly (works even if the
-            member already left the server · useful for unbanning).
+            Search by Discord username, nickname, or paste a Discord user ID directly. Select the server first.
+            Discord application IDs are not member IDs and cannot receive timeouts.
           </p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <label style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:6px;">
@@ -2268,8 +2268,9 @@
     <div class="modal-body">
       <p style="font-size:13px;color:var(--text-secondary);margin-bottom:1rem;" id="dm-action-desc"></p>
       <div class="form-group" id="dm-duration-group" style="display:none;">
-        <label class="form-label">Duration (minutes, max 40320 = 28 days)</label>
-        <input type="number" class="form-control" id="dm-duration" min="1" max="40320" value="60" />
+        <label class="form-label">Duration (days, maximum 28)</label>
+        <input type="number" class="form-control" id="dm-duration" min="1" max="28" step="1" value="1" />
+        <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0;">A single timeout is applied in the selected server. Discord's maximum is 28 days.</p>
       </div>
       <div class="form-group" style="margin-bottom:0;">
         <label class="form-label">Reason</label>
