@@ -328,8 +328,10 @@ async function listMessages(gid, cid, opts = {}) {
     createdTimestamp: m.createdTimestamp,
     editedTimestamp: m.editedTimestamp || null,
     pinned: !!m.pinned,
-    attachments: [...(m.attachments ? m.attachments.values() : [])].map(a => ({ name: a.name, url: a.url, contentType: a.contentType || null })),
-    embeds: m.embeds ? m.embeds.length : 0,
+    attachments: [...(m.attachments ? m.attachments.values() : [])].map(a => ({ name: a.name, url: a.url, contentType: a.contentType || null, width: a.width || null, height: a.height || null, size: a.size || null })),
+    embeds: m.embeds ? m.embeds.map(e => {
+      try { return e.toJSON(); } catch (err) { return {}; }
+    }) : [],
   }));
 
   // If the scan hit its cap, there may be older matching messages. If it
