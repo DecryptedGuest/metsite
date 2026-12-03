@@ -698,7 +698,9 @@ router.post('/discord/kick', async (req, res) => {
 router.post('/discord/timeout', async (req, res) => {
   const { discordId, durationMinutes, reason, username } = req.body || {};
   if (!isValidDiscordId(discordId)) return res.status(400).json({ error: 'A valid Discord user ID is required.' });
-  if (!(Number(durationMinutes) > 0)) return res.status(400).json({ error: 'durationMinutes must be greater than 0.' });
+  if (!Number.isInteger(Number(durationMinutes)) || Number(durationMinutes) < 1 || Number(durationMinutes) > 28 * 24 * 60) {
+    return res.status(400).json({ error: 'Timeout duration must be a whole number of minutes between 1 and 40320 (28 days).' });
+  }
   try {
     await timeoutMember(discordId, { durationMinutes, reason, guildId: guildFromRequest(req) });
     await logModeration(req, { action: 'TIMEOUT', targetDiscordId: discordId, targetUsername: username, reason, durationMinutes: Number(durationMinutes) });
