@@ -2886,6 +2886,57 @@ async function deleteTryoutScheduledEvent(tryout, guildId) {
   }
 }
 
+// Fetch every native Discord audit-log entry within the selected lookback window.
+// Discord retains audit-log entries for 45 days. Discord's API returns up to 100
+// entries per request, so continue backwards until the requested cutoff is reached.
+async function listGuildAuditLogs(days = 45, guildId) {
+  if (!ready) throw new Error('Bot is not connected yet · try again shortly.');
+  const gId = targetGuildId(guildId);
+  if (!gId) throw new Error('No guild configured (DISCORD_GUILD_ID not set).');
+  const lookbackDays = Math.max(1, Math.min(45, Number(days) || 45));
+  const cutoff = Date.now() - lookbackDays * 24 * 60 * 60 * 1000;
+  const guild = await guild_(gId);
+  const { AuditLogEvent } = require('discord.js');
+  const rows = [];
+  let before;
+  let finished = false;
+
+  while (!finished) {
+    const page = await guild.fetchAuditLogs({ limit: 100, ...(before ? { before } : {}) });
+    const entries = [...page.entries.values()];
+    if (!entries.length) break;
+
+    for (const entry of entries) {
+      const createdAt = Number(entry.createdTimestamp || 0);
+      if (createdAt < cutoff) { finished = true; break; }
+      const actionName = Object.entries(AuditLogEvent || {}).find(([, value]) => value === entry.action)?.[0]
+        || String(entry.action);
+      const target = entry.target || null;
+      const executor = entry.executor || null;
+      rows.push({
+        id: entry.id,
+        action: actionName,
+        actionCode: entry.action,
+        targetId: target?.id || entry.targetId || null,
+        target: target?.tag || target?.username || target?.name || target?.id || entry.targetId || 'Unknown',
+        executorId: executor?.id || entry.executorId || null,
+        executor: executor?.tag || executor?.username || executor?.globalName || executor?.id || 'Unknown',
+        reason: entry.reason || null,
+        createdAt: entry.createdAt ? entry.createdAt.toISOString() : new Date(createdAt).toISOString(),
+        changes: Array.isArray(entry.changes) ? entry.changes : [],
+        extra: entry.extra ? (typeof entry.extra.toJSON === 'function' ? entry.extra.toJSON() : entry.extra) : null,
+      });
+    }
+
+    const oldest = entries[entries.length - 1];
+    if (finished || entries.length < 100 || !oldest || oldest.id === before) break;
+    before = oldest.id;
+    if (Number(oldest.createdTimestamp || 0) < cutoff) break;
+  }
+
+  return { entries: rows, days: lookbackDays, cutoff: new Date(cutoff).toISOString(), oldestAvailableAt: rows.length ? rows[rows.length - 1].createdAt : null };
+}
+
 // List (optionally filtered by username/ID substring) currently-banned users.
 // Discord has no server-side ban search, so this fetches the full ban list
 // (fine for a single-server community) and filters in memory.
@@ -3039,7 +3090,7 @@ module.exports = {
   findMemberByUsername, parseRankNick, getRobloxNameFromNick, findMemberByRobloxNick, listMetServerMembers, metServerGuildId,
   getRoleHolders, setExclusiveRoleHolder, getGuildMemberInfo, getMetMemberProfile, startRoleExpiryChecker,
   matchTicketTranscript, getClient,
-  searchGuildMembers, listGuildBans, banMember, unbanMember, kickMember, timeoutMember,
+  searchGuildMembers, listGuildBans, listGuildAuditLogs, banMember, unbanMember, kickMember, timeoutMember,
   sendTryoutHostDM, editTryoutAnnouncement, postTryoutAnnouncement, deleteTryoutAnnouncement, dmTryoutStarted, editTryoutHostDM,
   postTryoutSummary, dmTryoutLogReady, dmTryoutAutoCancelled, dmInstallLink, dmTicketAlert, dmLoginCode, deleteLoginDm,
   reactToMessage, postChannelMessage, editChannelMessage, postTicketCloseLog, postHpcExamLog,
