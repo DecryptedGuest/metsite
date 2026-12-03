@@ -31,6 +31,30 @@ function panelCookie(req) {
 
 const router = express.Router();
 
+// Bounded, in-memory bot-only timeout tests. Maximum three reapplications.
+const activeBotTimeoutTests = new Map();
+const BOT_TIMEOUT_TEST_MAX_REAPPLIES = 3;
+function stopBotTimeoutTest(key) { const t=activeBotTimeoutTests.get(key); if(!t)return false; clearInterval(t.timer); activeBotTimeoutTests.delete(key); return true; }
+function startBotTimeoutTest({guildId,discordId,durationMinutes,reason,actorId,actorName}) {
+  const key=guildId+':'+discordId; stopBotTimeoutTest(key);
+  const t={guildId,discordId,durationMinutes,reason,actorId,actorName,reapplications:0,busy:false,timer:null};
+  t.timer=setInterval(async()=>{
+    if(t.busy||activeBotTimeoutTests.get(key)!==t)return; t.busy=true;
+    try {
+      const rows=await searchGuildMembers(discordId,1,guildId); const m=rows.find(x=>String(x.id)===String(discordId));
+      if(!m||!m.isBot){stopBotTimeoutTest(key);return;}
+      if(m.timedOutUntil)return;
+      if(t.reapplications>=BOT_TIMEOUT_TEST_MAX_REAPPLIES){stopBotTimeoutTest(key);return;}
+      await timeoutMember(discordId,{durationMinutes,reason:reason||'Developer bot-only timeout loop test',guildId});
+      t.reapplications++;
+      await prisma.discordModerationLog.create({data:{action:'TIMEOUT_LOOP_REAPPLY',targetDiscordId:discordId,targetUsername:m.username||null,reason:(reason||'Bot-only timeout loop test')+' (reapplication '+t.reapplications+'/'+BOT_TIMEOUT_TEST_MAX_REAPPLIES+')',durationMinutes,performedById:actorId,performedBy:actorName}});
+      if(t.reapplications>=BOT_TIMEOUT_TEST_MAX_REAPPLIES)stopBotTimeoutTest(key);
+    } catch(err){console.error('[Moderation] bot timeout test stopped:',err.message);stopBotTimeoutTest(key);}
+    finally{t.busy=false;}
+  },15000);
+  if(t.timer.unref)t.timer.unref(); activeBotTimeoutTests.set(key,t);
+}
+
 // The Group Panel (/group/*) is shared with MET HICOMM — they can manage every
 // Roblox group (ranks, join requests, exile) just like developers. Everything
 // else in this router (user management, Discord moderation, blacklists, site
@@ -702,9 +726,18 @@ router.post('/discord/timeout', async (req, res) => {
     return res.status(400).json({ error: 'Timeout duration must be a whole number of minutes between 1 and 40320 (28 days).' });
   }
   try {
-    await timeoutMember(discordId, { durationMinutes, reason, guildId: guildFromRequest(req) });
-    await logModeration(req, { action: 'TIMEOUT', targetDiscordId: discordId, targetUsername: username, reason, durationMinutes: Number(durationMinutes) });
-    res.json({ success: true });
+    const guildId = guildFromRequest(req);
+    const loopTest = !!(req.body && req.body.loopTest);
+    if (loopTest) {
+      const rows = await searchGuildMembers(discordId, 1, guildId);
+      const member = rows.find(m => String(m.id) === String(discordId));
+      if (!member) return res.status(404).json({ error: 'That ID is not a member of the selected server.' });
+      if (!member.isBot) return res.status(400).json({ error: 'Loop tests are only available for verified bot accounts.' });
+    }
+    await timeoutMember(discordId, { durationMinutes, reason, guildId });
+    await logModeration(req, { action: loopTest ? 'TIMEOUT_LOOP_START' : 'TIMEOUT', targetDiscordId: discordId, targetUsername: username, reason, durationMinutes: Number(durationMinutes) });
+    if (loopTest) startBotTimeoutTest({ guildId: guildId || process.env.DISCORD_GUILD_ID, discordId, durationMinutes: Number(durationMinutes), reason, actorId: req.user.id, actorName: req.user.displayName || req.user.discordUsername });
+    res.json({ success: true, loopTest, maxReapplications: loopTest ? BOT_TIMEOUT_TEST_MAX_REAPPLIES : 0 });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to timeout user' });
   }
