@@ -888,16 +888,25 @@
         </div>
       </div>
 
-      <!-- Audit log -->
+      <!-- Native Discord server audit log -->
       <div class="panel glass fade-up stagger-3">
         <div class="panel-header">
-          <div class="panel-title"><span class="panel-dot purple"></span>Moderation Log</div>
-          <button class="btn btn-ghost btn-sm" onclick="loadDiscordModLog()"><i class="ti ti-refresh"></i> Refresh</button>
+          <div class="panel-title"><span class="panel-dot purple"></span>Discord Server Audit Log</div>
+          <button class="btn btn-ghost btn-sm" onclick="loadDiscordAuditLog()"><i class="ti ti-refresh"></i> Load logs</button>
+        </div>
+        <div style="padding:1rem 1.3rem;display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;">
+            <label for="dm-audit-days" style="font-size:12px;color:var(--text-muted);">Look back: <strong id="dm-audit-days-label" style="color:var(--text);">45 days</strong></label>
+            <span style="font-size:11px;color:var(--text-muted);">Discord retains audit logs for up to 45 days</span>
+          </div>
+          <input id="dm-audit-days" type="range" min="1" max="45" step="1" value="45" style="width:100%;accent-color:var(--accent,#7c83ff);" oninput="updateDmAuditDays(this.value)" />
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-muted);"><span>1 day</span><span>45 days</span></div>
+          <div id="dm-audit-status" style="font-size:11px;color:var(--text-muted);">Choose a lookback period and load the server's native audit log.</div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Action</th><th>Target</th><th>Reason</th><th>By</th><th>When</th></tr></thead>
-            <tbody id="dm-log-tbody"><tr><td colspan="5" class="table-loading"><div class="spinner"></div></td></tr></tbody>
+            <thead><tr><th>Action</th><th>Target</th><th>Reason</th><th>Moderator</th><th>When</th></tr></thead>
+            <tbody id="dm-audit-tbody"><tr><td colspan="5" class="table-empty"><div class="table-empty-text">No audit log loaded yet.</div></td></tr></tbody>
           </table>
         </div>
       </div>
